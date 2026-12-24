@@ -5,6 +5,8 @@
       push:
         tags:
           - "*"
+          # The TV fork publishes its own signed APKs for these tags.
+          - "!tv-*"
       workflow_dispatch:
         inputs:
           logLevel:

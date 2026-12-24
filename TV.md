@@ -6,7 +6,7 @@
 
 ## 安装与首次使用
 
-1. 按电视系统支持的应用架构选择编译产物。32 位 ARM 系统使用 `app-armeabi-v7a-release.apk`，64 位 ARM 系统使用 `app-arm64-v8a-release.apk`。Redmi X65T（L65RA-XT）的系统位数需以实际固件为准。把 APK 复制到 U 盘，插到电视，用文件管理器打开安装。若系统要求授权，请核对安装来源和文件名。
+1. 从 [TV 版 Releases](https://github.com/wyx813562408/Kazumi-TV/releases/latest) 下载 APK。32 位 ARM 系统选择文件名含 `armeabi-v7a` 的版本，64 位 ARM 系统选择 `arm64-v8a`。Redmi X65T（L65RA-XT）的系统位数需以实际固件为准。把 APK 复制到 U 盘，插到电视，用文件管理器打开安装。若系统要求授权，请核对安装来源和文件名。
 2. 在电视应用列表打开 **Kazumi TV**。它的包名是 `com.predidit.kazumi.tv`，能与旧版 `com.predidit.kazumi` 共存。两者本地数据独立。原版的规则和观看历史不会自动迁移。
 3. 阅读使用约定。首次进入「添加规则」时，按上键进入列表，选择你信任且有权使用的来源，按确定安装。安装成功后焦点自动回到「开始使用」。在列表中也可以按右键回到下一步。也可以稍后从「我的 → 规则管理」进入规则仓库。
 4. 电视版默认通过 GitCode 镜像读取规则目录，海报直连。若仓库或海报加载失败，在「我的 → 电视设置 → 网络与应用」中切换对应线路。镜像、来源站、系统 WebView 和网络都可能影响结果。
@@ -53,4 +53,6 @@ bash tool/verify_tv_apk.sh
 
 生成的文件在 `build/app/outputs/flutter-apk/` 下。请保留构建时使用的本地签名，以便后续覆盖安装。普通手机版本沿用原项目的构建命令。电视版不自动下载上游手机 APK。
 
-当前包沿用上游本地 release 构建的 Android 调试签名，仅供个人试用。APK 清单最低为 API 24，上游正式支持 Android 10 及以上。清单允许安装不代表电视固件、WebView 或解码器一定兼容。本地没有上游发布服务的密钥，受限的番剧请求使用公开接口，部分第三方弹幕服务可能不可用。
+自行构建默认使用 Android 调试签名。GitHub 上的 TV 版 APK 使用独立发布签名，证书 SHA-256 指纹为 `fd40cca0f7dac79c5c27f5fb270231a85fa85e4e5184f53a9f71e499b685c644`。可用 Android Build Tools 中的 `apksigner verify --print-certs 文件名.apk` 核对指纹。不同签名的同包名应用无法直接覆盖安装。卸载旧版会清除应用数据，请先备份。
+
+APK 清单最低为 API 24，上游正式支持 Android 10 及以上。清单允许安装不代表电视固件、WebView 或解码器一定兼容。TV 版未使用上游发布服务的密钥，受限的番剧请求使用公开接口，部分第三方弹幕服务可能不可用。

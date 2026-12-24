@@ -2,7 +2,7 @@
   <img src="assets/images/logo/tv_cat.svg" width="88" alt="Kazumi TV 猫形标志">
   <h1>Kazumi TV</h1>
   <p>用电视遥控器找番、追番，从上次停下的地方继续看。</p>
-  <p><a href="TV.md">使用与编译指南</a> · <a href="https://github.com/Predidit/Kazumi">原项目</a> · <a href="README.upstream.md">原版 README</a> · <a href="LICENSE">GPL-3.0</a></p>
+  <p><a href="https://github.com/wyx813562408/Kazumi-TV/releases/latest">下载 TV 安装包</a> · <a href="TV.md">使用与编译指南</a> · <a href="https://github.com/Predidit/Kazumi">原项目</a> · <a href="README.upstream.md">原版 README</a> · <a href="LICENSE">GPL-3.0</a></p>
 </div>
 
 **Kazumi TV 是 [Predidit/Kazumi](https://github.com/Predidit/Kazumi) 的非官方 Android TV 分支**，由 [@wyx813562408](https://github.com/wyx813562408) 独立维护。电视适配基于 Kazumi 2.5.1 的 [`50fa1d77`](https://github.com/Predidit/Kazumi/commit/50fa1d7702b914feb8a0234c589c1bfe207e0a07)。感谢 [Predidit](https://github.com/Predidit) 和[所有上游贡献者](https://github.com/Predidit/Kazumi/graphs/contributors) 开发并开源 Kazumi。
@@ -24,7 +24,9 @@
 
 ## 获取和运行
 
-本仓库提供 TV 版源码。请按[编译与验证](TV.md#编译与验证)构建 APK。上游 [Kazumi Releases](https://github.com/Predidit/Kazumi/releases) 提供原版应用。
+从 [Kazumi TV Releases](https://github.com/wyx813562408/Kazumi-TV/releases/latest) 下载适合电视系统的 APK 和校验文件，或按[编译与验证](TV.md#编译与验证)自行构建。上游 [Kazumi Releases](https://github.com/Predidit/Kazumi/releases) 提供原版应用。
+
+> **从早期 TV 测试包迁移**　首次公开版启用了独立发布签名。若已安装调试签名的同包名 TV 测试版，请先备份需要保留的数据，再卸载测试版并安装公开版。卸载会清除本地数据。原版 Kazumi 可以保留。
 
 - **设备**　支持构建 32 位 ARM（`armeabi-v7a`）和 64 位 ARM（`arm64-v8a`）两个安装包。请按电视系统支持的 ABI 选择。已在 Android 模拟器验证遥控器操作，Redmi X65T 真机兼容性仍待验证。
 - **安装**　电视版使用独立包名 `com.predidit.kazumi.tv`，可与原版共存。两者的本地数据相互独立。
