@@ -5,7 +5,7 @@ version: 2.5.1+20501
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.50.4"
+  flutter: ">=3.50.3"
 
 dependencies:
   flutter:
@@ -95,12 +95,12 @@ dependencies:
   media_kit:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 733f5d6b87fdec8773bd13b89225cbd54df2ccc3
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 733f5d6b87fdec8773bd13b89225cbd54df2ccc3
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
 
