@@ -22,6 +22,7 @@ import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/services/player/audio_controller.dart';
 import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 
 export 'package:kazumi/pages/player/controller/player_models.dart';
 
@@ -34,6 +35,13 @@ class PlayerController implements Disposable {
     danmaku = PlayerDanmakuController(
       isLocalPlayback: () => isLocalPlayback,
       downloadController: downloadController,
+    );
+  }
+
+  PlayerController.online(this.shaderAssetService, this.audioController) {
+    danmaku = PlayerDanmakuController(
+      isLocalPlayback: () => false,
+      downloadController: null,
     );
   }
 
@@ -242,7 +250,8 @@ class PlayerController implements Disposable {
       if (!_ownsInitialization(initialization, player)) {
         return false;
       }
-    } else {
+    } else if (!isTv) {
+      // Televisions and external receivers manage volume and its system UI.
       await FlutterVolumeController.getVolume().then((value) {
         playback.volume = (value ?? 0.0) * 100;
       });
@@ -422,11 +431,11 @@ class PlayerController implements Disposable {
   Future<void> _releasePlaybackResources() async {
     hideVolumeUITimer?.cancel();
     _volumeGestureSyncTimer?.cancel();
-    FlutterVolumeController.removeListener();
+    if (!isTv) FlutterVolumeController.removeListener();
     await Future.wait([
       audioController.deactivate(),
       playback.stop(),
-      _restoreSystemVolumeUi(),
+      if (!isTv) _restoreSystemVolumeUi(),
     ]);
   }
 

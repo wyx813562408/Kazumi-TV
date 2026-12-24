@@ -4,6 +4,7 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/player/low_memory_mode.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:media_kit/media_kit.dart';
 
 class PlaybackCachePolicy {
@@ -14,7 +15,9 @@ class PlaybackCachePolicy {
         _currentPlayer = currentPlayer;
 
   static const int _lowMemoryBufferSize = 2 * 1024 * 1024;
-  static const int _defaultBufferSize = 1500 * 1024 * 1024;
+  // The target TV has 3 GB shared RAM and a 32-bit process. Limit each
+  // demuxer direction while leaving the explicit low-memory mode intact.
+  static const int _defaultBufferSize = (isTv ? 32 : 1500) * 1024 * 1024;
 
   final bool Function() _isLocalPlayback;
   final Player? Function() _currentPlayer;

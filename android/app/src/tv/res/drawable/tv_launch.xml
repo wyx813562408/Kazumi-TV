@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><solid android:color="#0B0E19" /></shape></item>
+    <item android:gravity="center" android:drawable="@drawable/tv_banner"
+        android:width="240dp" android:height="135dp" />
+</layer-list>

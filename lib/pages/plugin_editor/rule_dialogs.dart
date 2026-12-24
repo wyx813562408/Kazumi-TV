@@ -10,6 +10,7 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/plugin/plugin_import_parser.dart';
 import 'package:kazumi/utils/encoding.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum RuleAddSource { catalog, clipboard, file, create }
 
@@ -93,6 +94,7 @@ Future<bool> confirmRuleDeletion(
             style: Theme.of(context).textTheme.titleMedium),
         actions: [
           TextButton(
+              autofocus: isTv,
               onPressed: () => Navigator.of(context).pop(false),
               child: const Text('保留')),
           FilledButton(

@@ -18,6 +18,9 @@ import 'package:kazumi/navigation.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/theme.dart';
+import 'package:kazumi/utils/tv.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
+import 'package:kazumi/bean/tv/tv_focus_frame.dart';
 
 class AppWidget extends StatefulWidget {
   const AppWidget({super.key});
@@ -51,7 +54,7 @@ class _AppWidgetState extends State<AppWidget>
   }
 
   Future<void> _configurePreferredDisplayMode() async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid || isTv) return;
 
     try {
       final modes = await FlutterDisplayMode.supported;
@@ -147,7 +150,10 @@ class _AppWidgetState extends State<AppWidget>
       useMaterial3: true,
       fontFamily: fontFamily,
       brightness: brightness,
-      colorSchemeSeed: color,
+      colorSchemeSeed: isTv ? TvStyle.accent : color,
+      scaffoldBackgroundColor: isTv && brightness == Brightness.dark
+          ? TvStyle.background
+          : null,
       colorScheme: colorScheme,
       progressIndicatorTheme: progressIndicatorTheme2024,
       sliderTheme: sliderTheme2024,
@@ -262,7 +268,7 @@ class _AppWidgetState extends State<AppWidget>
     var app = DynamicColorBuilder(
       builder: (theme, darkTheme) {
         final useDynamicColor =
-            themeProvider.useDynamicColor && theme != null && darkTheme != null;
+            !isTv && themeProvider.useDynamicColor && theme != null && darkTheme != null;
         final lightTheme = useDynamicColor
             ? _buildAppTheme(
                 brightness: Brightness.light,
@@ -282,7 +288,10 @@ class _AppWidgetState extends State<AppWidget>
             : dynamicDarkTheme;
 
         return MaterialApp.router(
-          title: "Kazumi",
+          title: isTv ? "Kazumi TV" : "Kazumi",
+          builder: isTv
+              ? (context, child) => TvFocusFrame(child: child!)
+              : null,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [
             Locale.fromSubtags(
@@ -292,7 +301,7 @@ class _AppWidgetState extends State<AppWidget>
               languageCode: 'zh', scriptCode: 'Hans', countryCode: "CN"),
           theme: lightTheme,
           darkTheme: effectiveDarkTheme,
-          themeMode: themeProvider.themeMode,
+          themeMode: isTv ? ThemeMode.dark : themeProvider.themeMode,
           scaffoldMessengerKey: rootScaffoldMessengerKey,
           routerConfig: ModularApp.routerConfigOf(context),
         );

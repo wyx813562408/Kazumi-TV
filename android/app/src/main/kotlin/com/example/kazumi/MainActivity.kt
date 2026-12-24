@@ -18,12 +18,14 @@ import android.net.Uri
 import android.app.PictureInPictureParams
 import android.graphics.drawable.Icon
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.View
 import androidx.annotation.NonNull
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -72,7 +74,32 @@ class MainActivity: AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (resources.getBoolean(R.bool.kazumi_tv)) {
+            // A touch-mode launcher can leave the native view unfocused.
+            // Acquire focus now so the first D-pad press reaches Flutter.
+            findViewById<View>(FlutterActivity.FLUTTER_VIEW_ID)?.requestFocus()
+        }
         registerPipActionReceiverIfNeeded()
+    }
+
+    // TV remotes and Bluetooth gamepads can emit gamepad codes for OK / Back.
+    // Preserve key-up, input source and device so Flutter sees a matched pair.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!resources.getBoolean(R.bool.kazumi_tv)) return super.dispatchKeyEvent(event)
+        val code = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT -> KeyEvent.KEYCODE_DPAD_CENTER
+            KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BACK
+            else -> event.keyCode
+        }
+        // A held OK must never activate a second control on the next screen.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
+            (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_BACK)
+        ) return true
+        if (code == event.keyCode) return super.dispatchKeyEvent(event)
+        return super.dispatchKeyEvent(KeyEvent(
+            event.downTime, event.eventTime, event.action, code, event.repeatCount,
+            event.metaState, event.deviceId, event.scanCode, event.flags, event.source
+        ))
     }
 
     override fun onDestroy() {
@@ -107,11 +134,13 @@ class MainActivity: AudioServiceActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        downloadDirectoryHandler = DownloadDirectoryHandler(this)
-        downloadDirectoryChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger, DownloadDirectoryHandler.CHANNEL
-        )
-        downloadDirectoryChannel?.setMethodCallHandler(downloadDirectoryHandler)
+        if (!resources.getBoolean(R.bool.kazumi_tv)) {
+            downloadDirectoryHandler = DownloadDirectoryHandler(this)
+            downloadDirectoryChannel = MethodChannel(
+                flutterEngine.dartExecutor.binaryMessenger, DownloadDirectoryHandler.CHANNEL
+            )
+            downloadDirectoryChannel?.setMethodCallHandler(downloadDirectoryHandler)
+        }
         intentChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         intentChannel?.setMethodCallHandler { call, result ->
             if (call.method == "openWithMime") {
@@ -213,7 +242,7 @@ class MainActivity: AudioServiceActivity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
-        if (systemBarsHidden) {
+        if (systemBarsHidden || resources.getBoolean(R.bool.kazumi_tv)) {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())

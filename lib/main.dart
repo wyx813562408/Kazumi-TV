@@ -24,15 +24,22 @@ import 'package:kazumi/services/platform/msix_path_provider.dart';
 import 'package:kazumi/services/platform/webview_feature_service.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/navigation.dart';
+import 'package:kazumi/utils/tv.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (isTv) {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
+  }
   registerMsixPathProvider();
   AppDeepLinks().start();
   registerEchHttpLicenses();
   MediaKit.ensureInitialized();
   if (Platform.isAndroid || Platform.isIOS) {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(
+      isTv ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
@@ -40,7 +47,7 @@ void main() async {
     ));
   }
 
-  if (Platform.isAndroid) {
+  if (Platform.isAndroid && !isTv) {
     await WebViewFeatureService.initialize();
   }
 
@@ -73,7 +80,7 @@ void main() async {
         }));
     return;
   }
-  await DownloadDirectoryService().restoreAccess();
+  if (!isTv) await DownloadDirectoryService().restoreAccess();
   final showWindowButton = DesktopWindowConfig.showWindowButton;
   if (isDesktop()) {
     await windowManager.ensureInitialized();

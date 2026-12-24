@@ -3,9 +3,13 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/pages/history/history_playback.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/my/my_space_view.dart';
+import 'package:kazumi/pages/my/tv_my_space_view.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class MyPage extends StatefulWidget {
   const MyPage({super.key, required this.controller});
@@ -16,7 +20,7 @@ class MyPage extends StatefulWidget {
   State<MyPage> createState() => _MyPageState();
 }
 
-class _MyPageState extends State<MyPage> {
+class _MyPageState extends State<MyPage> with KazumiDialogOwner {
   bool _attached = false;
 
   @override
@@ -65,6 +69,17 @@ class _MyPageState extends State<MyPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) {
+      return Observer(
+        builder: (context) => TvMySpaceView(
+          stats: widget.controller.watchStats,
+          recent: widget.controller.recentHistory.toList(),
+          onResume: (entry) => playHistory(entry, dialogs),
+          onOpen: _open,
+          onSettings: () => context.pushNamed('/settings/'),
+        ),
+      );
+    }
     return Scaffold(
       appBar: SysAppBar(
         toolbarHeight: 72,

@@ -1,0 +1,3 @@
+<!-- audio_service resolves these resources by name when posting media notifications. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/tv_playback,@drawable/audio_service_*" />

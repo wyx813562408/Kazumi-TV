@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/onboarding/steps/disclaimer_step.dart';
 import 'package:kazumi/pages/onboarding/steps/mirror_settings_step.dart';
@@ -15,6 +17,7 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/update/startup_update_check.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({
@@ -43,9 +46,11 @@ enum _OnboardingStep {
 
 class _OnboardingPageState extends State<OnboardingPage> {
   final _pageController = PageController();
+  final _termsScroll = ScrollController();
+  final _continueFocus = FocusNode();
   final _steps = [
     _OnboardingStep.welcome,
-    if (Platform.isAndroid) _OnboardingStep.updates,
+    if (Platform.isAndroid && !isTv) _OnboardingStep.updates,
     _OnboardingStep.mirrors,
     _OnboardingStep.rules,
   ];
@@ -60,17 +65,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    _useGithubUpdate = GStorage.getSetting(SettingsKeys.autoUpdate);
+    _useGithubUpdate = !isTv && GStorage.getSetting(SettingsKeys.autoUpdate);
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _termsScroll.dispose();
+    _continueFocus.dispose();
     super.dispose();
   }
 
   Widget _buildStep(_OnboardingStep step) => switch (step) {
-        _OnboardingStep.welcome => const DisclaimerStep(),
+        _OnboardingStep.welcome =>
+          DisclaimerStep(scrollController: isTv ? _termsScroll : null),
         _OnboardingStep.updates => UpdateSourceStep(
             useGithubUpdate: _useGithubUpdate,
             onChanged: (value) {
@@ -79,8 +87,25 @@ class _OnboardingPageState extends State<OnboardingPage> {
             },
           ),
         _OnboardingStep.mirrors => const MirrorSettingsStep(),
-        _OnboardingStep.rules => PluginShopStep(controller: _pluginsController),
+        _OnboardingStep.rules => PluginShopStep(
+            controller: _pluginsController,
+            onInstalled: isTv ? _focusContinue : null,
+          ),
       };
+
+  void _focusContinue() {
+    if (mounted && ModalRoute.isCurrentOf(context) == true) {
+      _continueFocus.requestFocus();
+    }
+  }
+
+  void _scrollTerms(int direction) {
+    if (!_termsScroll.hasClients) return;
+    final position = _termsScroll.position;
+    final target =
+        position.pixels + direction * position.viewportDimension * .7;
+    _termsScroll.jumpTo(target.clamp(0.0, position.maxScrollExtent));
+  }
 
   String get _primaryLabel => !_agreed
       ? '同意并继续'
@@ -114,6 +139,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
         curve: Curves.easeInOutCubicEmphasized,
       );
     }
+    if (isTv) _focusContinue();
   }
 
   Future<void> _finish() async {
@@ -128,7 +154,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (!mounted) return;
     final myController = widget.myController;
     unawaited(runStartupUpdateCheck(
-      isEnabled: () => GStorage.getSetting(SettingsKeys.autoUpdate),
+      isEnabled: () => !isTv && GStorage.getSetting(SettingsKeys.autoUpdate),
       checkForUpdate: () => myController.checkUpdate(type: 'auto'),
     ));
     context.navigate(GStorage.getSetting(SettingsKeys.defaultStartupPage));
@@ -149,8 +175,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
         child: Text(_currentIndex == 0 ? '退出' : '上一步'),
       );
       final primary = FilledButton.icon(
+        focusNode: _continueFocus,
+        autofocus: isTv,
         style: FilledButton.styleFrom(
           minimumSize: const Size(176, 56),
+          backgroundColor: isTv ? TvStyle.accent : null,
+          foregroundColor: isTv ? TvStyle.background : null,
+          shape: isTv
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
+              : null,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           textStyle: theme.textTheme.titleMedium
               ?.copyWith(fontWeight: FontWeight.w600),
@@ -172,7 +205,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
             : Row(children: [
                 secondary,
                 const SizedBox(width: 16),
-                const Spacer(),
+                if (isTv && constraints.maxWidth >= 640)
+                  Expanded(
+                    child: Text(
+                      _currentIndex == 0
+                          ? '按 ↑ ↓ 滚动阅读使用约定'
+                          : _isLastStep
+                              ? '按 ↑ ↓ 选择规则，按 → 返回「开始使用」'
+                              : '按 ↑ 调整设置',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  )
+                else
+                  const Spacer(),
                 primary,
               ]),
       );
@@ -186,36 +232,55 @@ class _OnboardingPageState extends State<OnboardingPage> {
           if (!didPop) unawaited(_navigate(forward: false));
         },
         child: Scaffold(
-          appBar: const SysAppBar(),
-          body: SafeArea(
-            top: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1184),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal:
-                          MediaQuery.sizeOf(context).width < 600 ? 20 : 32),
-                  child: Column(
-                    children: [
-                      _OnboardingProgress(
-                        labels: _steps.map((step) => step.label).toList(),
-                        currentIndex: _currentIndex,
-                      ),
-                      Expanded(
-                        child: PageView(
-                          controller: _pageController,
-                          physics: _agreed
-                              ? null
-                              : const NeverScrollableScrollPhysics(),
-                          onPageChanged: (index) {
-                            setState(() => _currentIndex = index);
-                          },
-                          children: _steps.map(_buildStep).toList(),
+          appBar: isTv ? null : const SysAppBar(),
+          backgroundColor: isTv ? TvStyle.background : null,
+          body: CallbackShortcuts(
+            bindings: {
+              if (isTv && _currentIndex == 0) ...{
+                const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                    _scrollTerms(-1),
+                const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                    _scrollTerms(1),
+              },
+              if (isTv && _isLastStep)
+                const SingleActivator(LogicalKeyboardKey.arrowRight):
+                    _focusContinue,
+            },
+            child: SafeArea(
+              top: isTv,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1184),
+                  child: Padding(
+                    padding: isTv
+                        ? EdgeInsets.symmetric(
+                            horizontal: MediaQuery.sizeOf(context).width * .04,
+                            vertical: MediaQuery.sizeOf(context).height * .03,
+                          )
+                        : EdgeInsets.symmetric(
+                            horizontal:
+                                MediaQuery.sizeOf(context).width < 600 ? 20 : 32),
+                    child: Column(
+                      children: [
+                        _OnboardingProgress(
+                          labels: _steps.map((step) => step.label).toList(),
+                          currentIndex: _currentIndex,
                         ),
-                      ),
-                      _buildBottomBar(context),
-                    ],
+                        Expanded(
+                          child: PageView(
+                            controller: _pageController,
+                            physics: _agreed
+                                ? null
+                                : const NeverScrollableScrollPhysics(),
+                            onPageChanged: (index) {
+                              setState(() => _currentIndex = index);
+                            },
+                            children: _steps.map(_buildStep).toList(),
+                          ),
+                        ),
+                        _buildBottomBar(context),
+                      ],
+                    ),
                   ),
                 ),
               ),

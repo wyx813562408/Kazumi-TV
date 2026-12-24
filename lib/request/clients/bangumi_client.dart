@@ -10,6 +10,7 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/bangumi_mirror_credentials.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/crypto.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class BangumiClient {
   BangumiClient._();
@@ -56,7 +57,13 @@ class BangumiClient {
     CancelToken? cancelToken,
   }) async {
     final uri = Uri.parse(url);
-    final route = _route(uri, requiresAuth);
+    var route = _route(uri, requiresAuth);
+    // Personal builds do not have the upstream CI's mirror credentials.
+    if (isTv && route == BangumiAcceleration.mirror &&
+        _isProtectedMirrorPath(method, uri.path) &&
+        bangumiMirrorCredentials.values.any((value) => value.isEmpty)) {
+      route = BangumiAcceleration.direct;
+    }
     try {
       final response = await DioFactory.bangumiDio.request(
         route == BangumiAcceleration.mirror

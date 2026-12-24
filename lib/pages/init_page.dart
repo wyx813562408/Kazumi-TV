@@ -20,6 +20,9 @@ import 'package:kazumi/services/platform/platform_environment_service.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
 import 'package:kazumi/services/update/startup_update_check.dart';
 import 'package:kazumi/navigation.dart';
+import 'package:kazumi/utils/tv.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
+import 'package:kazumi/services/platform/webview_feature_service.dart';
 
 class InitPage extends StatefulWidget {
   const InitPage({
@@ -36,7 +39,7 @@ class InitPage extends StatefulWidget {
   final CollectController collectController;
   final ShaderAssetService shaderAssetService;
   final MyController myController;
-  final DownloadController downloadController;
+  final DownloadController? downloadController;
   final DanmakuShieldSyncService danmakuShieldSync;
 
   @override
@@ -48,7 +51,6 @@ class _InitPageState extends State<InitPage> {
   CollectController get collectController => widget.collectController;
   ShaderAssetService get shaderAssetService => widget.shaderAssetService;
   MyController get myController => widget.myController;
-  DownloadController get downloadController => widget.downloadController;
 
   @override
   void initState() {
@@ -59,15 +61,26 @@ class _InitPageState extends State<InitPage> {
   Future<void> _initializeApp() async {
     widget.danmakuShieldSync.start();
     _migrateStorage();
-    _loadShaders();
+    if (isTv) {
+      // Present the first frame before asking the ROM to load WebView.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(WebViewFeatureService.initialize());
+      });
+    }
+    if (!isTv || GStorage.getSetting<int>(SettingsKeys.defaultSuperResolutionMode) != 1) {
+      _loadShaders();
+    }
     unawaited(myController.loadShieldList());
     _webDavInit();
     _bangumiInit();
-    try {
-      await downloadController.init();
-      _setupBackgroundDownloadNavigation();
-    } catch (e) {
-      KazumiLogger().e('InitPage: downloadController.init() failed', error: e);
+    final downloads = widget.downloadController;
+    if (downloads != null) {
+      try {
+        await downloads.init();
+        _setupBackgroundDownloadNavigation();
+      } catch (e) {
+        KazumiLogger().e('InitPage: downloadController.init() failed', error: e);
+      }
     }
 
     await _checkRunningOnX11();
@@ -86,7 +99,7 @@ class _InitPageState extends State<InitPage> {
 
     final updateController = myController;
     unawaited(runStartupUpdateCheck(
-      isEnabled: () => GStorage.getSetting(SettingsKeys.autoUpdate),
+      isEnabled: () => !isTv && GStorage.getSetting(SettingsKeys.autoUpdate),
       checkForUpdate: () => updateController.checkUpdate(type: 'auto'),
     ));
     context.navigate(GStorage.getSetting(SettingsKeys.defaultStartupPage));
@@ -321,6 +334,12 @@ class LoadingWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) {
+      return Scaffold(
+        backgroundColor: TvStyle.background,
+        body: Center(child: TvBrand(scale: TvStyle.scale(context) * 1.5)),
+      );
+    }
     return Scaffold(body: Container());
   }
 }

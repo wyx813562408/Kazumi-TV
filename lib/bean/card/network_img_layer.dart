@@ -15,6 +15,7 @@ class NetworkImgLayer extends StatefulWidget {
     required this.width,
     required this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.type,
     this.fadeOutDuration,
     this.fadeInDuration,
@@ -29,6 +30,7 @@ class NetworkImgLayer extends StatefulWidget {
   final double width;
   final double height;
   final BoxFit fit;
+  final Alignment alignment;
   final String? type;
   final Duration? fadeOutDuration;
   final Duration? fadeInDuration;
@@ -122,6 +124,7 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
         memCacheWidth: memCacheWidth,
         memCacheHeight: memCacheHeight,
         fit: widget.fit,
+        alignment: widget.alignment,
         fadeOutDuration:
             widget.fadeOutDuration ?? const Duration(milliseconds: 120),
         fadeInDuration:

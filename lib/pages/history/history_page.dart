@@ -8,11 +8,10 @@ import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/history/history_list_view.dart';
+import 'package:kazumi/pages/history/history_playback.dart';
 import 'package:kazumi/pages/history/history_record_tile.dart';
-import 'package:kazumi/services/player/history_playback_service.dart';
-import 'package:kazumi/services/plugin/rule_engine_models.dart'
-    show RuleCancelToken;
-import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/pages/history/tv_history_view.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({super.key, required this.controller});
@@ -58,10 +57,12 @@ class _HistoryPageState extends State<HistoryPage> {
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.delete_sweep_outlined),
         title: const Text('清空历史记录？'),
-        content: Text(
-            '将删除全部 ${widget.controller.histories.length} 条观看记录，包括在线和缓存记录。此操作无法撤销。'),
+        content: Text(isTv
+            ? '将删除全部 ${widget.controller.histories.length} 条观看记录。此操作无法撤销。'
+            : '将删除全部 ${widget.controller.histories.length} 条观看记录，包括在线和缓存记录。此操作无法撤销。'),
         actions: [
           TextButton(
+            autofocus: isTv,
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('取消'),
           ),
@@ -89,6 +90,27 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  Widget _historyCard(History history, BorderRadius radius,
+          {bool autofocus = false}) =>
+      _HistoryCard(
+        history: history,
+        borderRadius: radius,
+        autofocus: autofocus,
+        editing: _editing,
+        busy: _clearing || _deleting.contains(history.key),
+        onDelete: () => _deleteHistory(history),
+      );
+
+  Widget _tvHistory(List<History> entries) => TvHistoryView(
+        entries: entries,
+        editing: _editing,
+        onToggleEditing:
+            _clearing ? null : () => setState(() => _editing = !_editing),
+        onClear: _clearing || _deleting.isNotEmpty ? null : _clearHistory,
+        itemBuilder: (history, first) =>
+            _historyCard(history, BorderRadius.circular(12), autofocus: first),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Observer(builder: (context) {
@@ -100,7 +122,7 @@ class _HistoryPageState extends State<HistoryPage> {
             setState(() => _editing = false);
           }
         },
-        child: Scaffold(
+        child: isTv ? _tvHistory(entries) : Scaffold(
           appBar: SysAppBar(
             title: Text('历史记录',
                 style: Theme.of(context)
@@ -141,13 +163,7 @@ class _HistoryPageState extends State<HistoryPage> {
             child: HistoryListView(
               entries: entries,
               editing: _editing,
-              itemBuilder: (history, borderRadius) => _HistoryCard(
-                history: history,
-                borderRadius: borderRadius,
-                editing: _editing,
-                busy: _clearing || _deleting.contains(history.key),
-                onDelete: () => _deleteHistory(history),
-              ),
+              itemBuilder: _historyCard,
             ),
           ),
         ),
@@ -163,6 +179,7 @@ class _HistoryCard extends StatefulWidget {
     required this.editing,
     required this.busy,
     required this.borderRadius,
+    this.autofocus = false,
   });
 
   final History history;
@@ -170,6 +187,7 @@ class _HistoryCard extends StatefulWidget {
   final bool busy;
   final Future<void> Function() onDelete;
   final BorderRadius borderRadius;
+  final bool autofocus;
 
   @override
   State<_HistoryCard> createState() => _HistoryCardState();
@@ -177,29 +195,11 @@ class _HistoryCard extends StatefulWidget {
 
 class _HistoryCardState extends State<_HistoryCard> with KazumiDialogOwner {
   final CollectController _collectController = inject<CollectController>();
-  final HistoryPlaybackService _playbackService =
-      inject<HistoryPlaybackService>();
   bool _updatingCollect = false;
 
   Future<void> _play() async {
-    if (widget.editing || widget.busy || dialogs.isRunning) return;
-    await dialogs.run((task) async {
-      final cancelToken = RuleCancelToken();
-      final result = await task.loading(
-        message: '获取中',
-        barrierDismissible: isDesktop(),
-        onCancel: cancelToken.cancel,
-        action: () =>
-            _playbackService.open(widget.history, cancelToken: cancelToken),
-      );
-      switch (result) {
-        case HistoryPlaybackReady(:final args):
-          task.withContext(
-              (context) => context.pushNamed('/video/', arguments: args));
-        case HistoryPlaybackUnavailable(:final reason):
-          KazumiDialog.showToast(message: reason);
-      }
-    }, errorMessage: '暂时无法继续播放，请稍后重试');
+    if (widget.editing || widget.busy) return;
+    await playHistory(widget.history, dialogs);
   }
 
   Future<void> _changeCollect(CollectType type) async {
@@ -222,6 +222,7 @@ class _HistoryCardState extends State<_HistoryCard> with KazumiDialogOwner {
       _collectController.collectibles.length;
       return HistoryRecordTile(
         history: widget.history,
+        autofocus: widget.autofocus,
         borderRadius: widget.borderRadius,
         editing: widget.editing,
         busy: widget.busy,

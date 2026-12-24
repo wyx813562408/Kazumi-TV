@@ -4,6 +4,12 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Keep the default Flutter / F-Droid build unchanged. The same dart-define
+// selects both the remote-friendly UI and an independently installable APK.
+def tvBuild = (project.findProperty('dart-defines') ?: '').split(',').any {
+    new String(it.decodeBase64(), 'UTF-8') == 'KAZUMI_TV=true'
+}
+
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file('local.properties')
 if (localPropertiesFile.exists()) {
@@ -29,6 +35,10 @@ android {
     // backward compatible with plugins that declare an older version.
     ndkVersion "28.2.13676358"
 
+    buildFeatures {
+        resValues = true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -40,11 +50,24 @@ android {
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
+        if (tvBuild) {
+            main.res.srcDir 'src/tv/res'
+            // The main manifest already includes the debug/profile INTERNET permission.
+            configureEach { source ->
+                if (source.name in ['debug', 'profile', 'release']) {
+                    source.manifest.srcFile 'src/tv/AndroidManifest.xml'
+                }
+            }
+        }
     }
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId "com.predidit.kazumi"
+        resValue "bool", "kazumi_tv", tvBuild.toString()
+        if (tvBuild) {
+            applicationIdSuffix ".tv"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdkVersion flutter.minSdkVersion

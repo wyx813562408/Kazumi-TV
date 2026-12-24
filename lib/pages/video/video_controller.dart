@@ -22,6 +22,7 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
 import 'package:kazumi/utils/media.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/services/platform/display_mode_service.dart';
 import 'package:kazumi/pages/video/video_fullscreen_controller.dart';
@@ -141,8 +142,8 @@ abstract class _VideoPageController with Store implements Disposable {
   String _offlinePluginName = '';
 
   final HistoryController historyController;
-  final IDownloadRepository downloadRepository;
-  final IDownloadManager downloadManager;
+  final IDownloadRepository? downloadRepository;
+  final IDownloadManager? downloadManager;
 
   WebViewVideoSourceService? _videoSourceService;
 
@@ -561,7 +562,7 @@ abstract class _VideoPageController with Store implements Disposable {
           );
         } else {
           playerController.danmaku.applyUnavailableDanmakuLoad(result);
-          if (result.isFailed) {
+          if (result.isFailed && !isTv) {
             KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
           }
         }
@@ -569,7 +570,7 @@ abstract class _VideoPageController with Store implements Disposable {
     } catch (e) {
       if (session.isActive && danmakuSession.isActive) {
         playerController.danmaku.finishDanmakuLoad(disableDanmaku: true);
-        KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
+        if (!isTv) KazumiDialog.showToast(message: '弹幕加载失败，可手动检索');
       }
       KazumiLogger().w('VideoPageController: failed to load danmaku', error: e);
     }
@@ -582,8 +583,8 @@ abstract class _VideoPageController with Store implements Disposable {
   String? _getLocalVideoPath(
       int bangumiId, String pluginName, int episodeNumber) {
     final episode =
-        downloadRepository.getEpisode(bangumiId, pluginName, episodeNumber);
-    return downloadManager.getLocalVideoPath(episode);
+        downloadRepository?.getEpisode(bangumiId, pluginName, episodeNumber);
+    return downloadManager?.getLocalVideoPath(episode);
   }
 
   Future<void> _resolveWithVideoSourceService(

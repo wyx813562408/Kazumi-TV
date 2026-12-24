@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 /// Keeps the rule catalog lazy within the responsive onboarding scroll surface.
@@ -9,6 +10,7 @@ class OnboardingStepLayout extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
+    this.scrollController,
     required Widget child,
   })  : _child = child,
         _slivers = null;
@@ -18,6 +20,7 @@ class OnboardingStepLayout extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
+    this.scrollController,
     required List<Widget> slivers,
   })  : _slivers = slivers,
         _child = null;
@@ -25,6 +28,7 @@ class OnboardingStepLayout extends StatelessWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
+  final ScrollController? scrollController;
   final Widget? _child;
   final List<Widget>? _slivers;
 
@@ -98,14 +102,15 @@ class OnboardingStepLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 840 &&
-              constraints.maxHeight >= 480 &&
+          final wide = constraints.maxWidth >= (isTv ? 700 : 840) &&
+              constraints.maxHeight >= (isTv ? 300 : 480) &&
               MediaQuery.textScalerOf(context).scale(16) <= 24;
           final compact = constraints.maxHeight < 400 ||
               MediaQuery.textScalerOf(context).scale(16) > 24;
           final content = _slivers ?? [SliverToBoxAdapter(child: _child!)];
           final scrollView = CustomScrollView(
             key: PageStorageKey('onboarding-$title-$wide'),
+            controller: scrollController,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
@@ -126,6 +131,7 @@ class OnboardingStepLayout extends StatelessWidget {
               SizedBox(
                 width: constraints.maxWidth * 0.34,
                 child: SingleChildScrollView(
+                  primary: isTv ? false : null,
                   padding: const EdgeInsets.only(top: 40, bottom: 24),
                   child: _intro(context, wide: true),
                 ),

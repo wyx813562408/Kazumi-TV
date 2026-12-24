@@ -7,13 +7,16 @@ class PluginShopStep extends StatelessWidget {
   const PluginShopStep({
     super.key,
     required this.controller,
+    this.onInstalled,
   });
 
   final PluginsController controller;
+  final VoidCallback? onInstalled;
 
   @override
   Widget build(BuildContext context) => PluginCatalogView.onboarding(
         controller: controller,
+        onInstalled: onInstalled,
         builder: (context, slivers) => OnboardingStepLayout.slivers(
           leading: const OnboardingStepIcon(
             icon: Icons.extension_rounded,

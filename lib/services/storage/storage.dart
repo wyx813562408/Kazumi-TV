@@ -14,6 +14,7 @@ import 'package:kazumi/modules/search/search_history_module.dart';
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/download/download_path_migration.dart';
+import 'package:kazumi/utils/tv.dart';
 
 import 'package:kazumi/services/storage/settings_keys.dart';
 export 'package:kazumi/services/storage/settings_keys.dart';
@@ -159,12 +160,14 @@ class GStorage {
         await _openBoxSafe<CollectedBangumiChange>('collectchanges');
     shieldList = await _openBoxSafe<String>('shieldList');
     searchHistory = await _openBoxSafe<SearchHistory>('searchHistory');
-    downloads = await _openBoxSafe<DownloadRecord>('downloads');
+    if (!isTv) {
+      downloads = await _openBoxSafe<DownloadRecord>('downloads');
+    }
     BangumiInterestStore.instance.initialize(
       await _openBoxSafe<Map>('bangumiInterests'),
       enabled: () => getSetting(SettingsKeys.bangumiSyncEnable),
     );
-    if (Platform.isIOS) {
+    if (!isTv && Platform.isIOS) {
       await rebaseIosDownloadPaths(downloads);
     }
   }

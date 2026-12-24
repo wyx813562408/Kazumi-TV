@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/my/watch_stats.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_rule.dart';
 import 'package:kazumi/repositories/danmaku_shield_repository.dart';
@@ -12,21 +13,29 @@ import 'package:mobx/mobx.dart';
 
 part 'my_controller.g.dart';
 
-class MyController = _MyController with _$MyController;
+class MyController extends _MyController with _$MyController {
+  MyController(super.histories, super.downloads, super.shields);
+
+  MyController.online(super.histories, super.shields) : super.online();
+}
 
 abstract class _MyController with Store {
   _MyController(
     this._historyRepository,
-    this._downloadRepository,
+    IDownloadRepository this._downloadRepository,
     this._shieldRepository,
   );
 
+  _MyController.online(this._historyRepository, this._shieldRepository)
+      : _downloadRepository = null;
+
   final IHistoryRepository _historyRepository;
-  final IDownloadRepository _downloadRepository;
+  final IDownloadRepository? _downloadRepository;
   final IDanmakuShieldRepository _shieldRepository;
 
   @observable
   WatchStats watchStats = const WatchStats();
+  final recentHistory = ObservableList<History>();
 
   static const Duration _refreshDebounce = Duration(milliseconds: 300);
 
@@ -40,7 +49,7 @@ abstract class _MyController with Store {
     if (_subscriptions.isEmpty) {
       for (final changes in [
         _historyRepository.changes,
-        _downloadRepository.changes,
+        ?_downloadRepository?.changes,
       ]) {
         _subscriptions.add(changes.listen((_) => _scheduleRefresh()));
       }
@@ -68,10 +77,25 @@ abstract class _MyController with Store {
 
   @action
   void _refresh() {
+    final histories = _historyRepository.getAllHistories();
     watchStats = WatchStats.from(
-      histories: _historyRepository.getAllHistories(),
-      downloadRecords: _downloadRepository.getAllRecords(),
+      histories: histories,
+      downloadRecords: _downloadRepository?.getAllRecords() ?? const [],
     );
+    if (_downloadRepository == null) {
+      // Entries are newest first. Collapse duplicate sources of the same show.
+      final seen = <int>{};
+      recentHistory.clear();
+      for (final entry in histories) {
+        if (entry.entryKind == HistoryEntryKind.offline ||
+            entry.lastSrc.isEmpty ||
+            !seen.add(entry.bangumiItem.id)) {
+          continue;
+        }
+        recentHistory.add(entry);
+        if (recentHistory.length == 3) break;
+      }
+    }
   }
 
   @observable

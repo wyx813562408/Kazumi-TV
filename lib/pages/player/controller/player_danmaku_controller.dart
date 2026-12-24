@@ -66,7 +66,7 @@ abstract class _PlayerDanmakuController with Store {
   });
 
   final bool Function() isLocalPlayback;
-  final DownloadController downloadController;
+  final DownloadController? downloadController;
 
   late canvas.DanmakuController canvasController;
 
@@ -116,8 +116,10 @@ abstract class _PlayerDanmakuController with Store {
     String pluginName,
     int episode,
   ) async {
-    if (isLocalPlayback()) {
+    final downloads = downloadController;
+    if (downloads != null && isLocalPlayback()) {
       return await _fetchCachedDanmaku(
+        downloads,
         bangumiId,
         pluginName,
         episode,
@@ -164,7 +166,10 @@ abstract class _PlayerDanmakuController with Store {
   }
 
   Future<DanmakuLoadResult> _fetchCachedDanmaku(
-      int bangumiId, String pluginName, int episode) async {
+      DownloadController downloadController,
+      int bangumiId,
+      String pluginName,
+      int episode) async {
     KazumiLogger().i(
         'PlayerController: attempting to load cached danmaku for episode $episode');
     var nextBangumiID = bangumiID;

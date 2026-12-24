@@ -5,7 +5,10 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
+import 'package:kazumi/pages/menu/tv_shell.dart';
 import 'package:kazumi/pages/router.dart';
+import 'package:kazumi/utils/tv.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
 
 class ScaffoldMenu extends StatefulWidget {
   const ScaffoldMenu({super.key, required this.location});
@@ -18,6 +21,7 @@ class ScaffoldMenu extends StatefulWidget {
 
 class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   final _outletKey = GlobalKey<RouterOutletState>();
+  final _tvShell = GlobalKey<TvShellState>();
   late int _selectedIndex = menu.indexForPath(widget.location);
   DateTime? _lastExitPromptAt;
 
@@ -78,6 +82,10 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       return;
     }
 
+    if (isTv && _tvShell.currentState?.returnToTabs() == true) {
+      _lastExitPromptAt = null;
+      return;
+    }
     if (_selectedIndex != 0) {
       _selectDestination(0);
       return;
@@ -109,6 +117,15 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
         },
         child: OrientationBuilder(
           builder: (context, orientation) {
+            if (isTv) {
+              return TvShell(
+                key: _tvShell,
+                selectedIndex: _selectedIndex,
+                onSelect: _selectDestination,
+                onOpen: (route) => context.pushNamed(route),
+                child: _outlet(context),
+              );
+            }
             return orientation == Orientation.portrait
                 ? _bottomMenu(context, _selectedIndex)
                 : _sideMenu(context, _selectedIndex);
@@ -129,7 +146,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     }
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
+        color: isTv ? TvStyle.background : Theme.of(context).colorScheme.primaryContainer,
         borderRadius: borderRadius,
       ),
       child: child,

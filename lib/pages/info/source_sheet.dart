@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
@@ -26,11 +28,13 @@ import 'package:kazumi/services/plugin/plugin_search_service.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 part 'source_alias_dialog.dart';
 part 'source_captcha_flow.dart';
 part 'source_sheet_view.dart';
+part 'tv_source_picker.dart';
 
 class SourceSheet extends StatefulWidget {
   const SourceSheet({super.key, required this.infoController});
@@ -180,7 +184,7 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
           // Snapshot observable values here; lazy list builders are not tracked.
           final groupsByName = {
             for (final plugin in _pluginsController.pluginList)
-              plugin.name: _SourceSearchGroup(
+              plugin.name: SourceSearchGroup(
                 name: plugin.name,
                 keyword: _keywordFor(plugin.name),
                 status: widget.infoController.pluginSearchStatus[plugin.name] ??
@@ -200,6 +204,19 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
               if (seen.add(result.src)) group.results.add(result);
             }
             if (group.hasResults) firstResultSource ??= group.name;
+          }
+          if (isTv) {
+            return TvSourcePicker(
+              keyword: _keyword,
+              groups: groupsByName.values.toList(),
+              firstResultSource: firstResultSource,
+              onSourceSearch: _showCustomKeyword,
+              onRetry: _retry,
+              onVerify: (name) =>
+                  _captchaFlow.start(_pluginFor(name), _keywordFor(name)),
+              onPlay: _openSearchItem,
+              onClose: () => Navigator.of(context).pop(),
+            );
           }
           return _SourceSheetView(
             keyword: _keyword,

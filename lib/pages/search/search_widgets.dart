@@ -73,17 +73,23 @@ class _SearchResultGrid extends StatelessWidget {
     required this.items,
     required this.width,
     required this.showRating,
+    this.firstFocus,
+    this.onReturnToSearch,
   });
 
   final List<BangumiItem> items;
+  final FocusNode? firstFocus;
+  final VoidCallback? onReturnToSearch;
   final double width;
   final bool showRating;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final titleStyle = textTheme.titleSmall!
-        .copyWith(fontWeight: FontWeight.w600, height: 1.4);
+    final titleStyle = isTv
+        ? TextStyle(color: TvStyle.text, fontSize: 14.5 * TvStyle.scale(context),
+            fontWeight: FontWeight.w600, height: 1.2)
+        : textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600, height: 1.4);
 
     double textHeight(String text, TextStyle style) {
       // Measure with nonlinear accessibility scaling.
@@ -100,15 +106,17 @@ class _SearchResultGrid extends StatelessWidget {
 
     final titleHeight = textHeight('番剧\n番剧', titleStyle);
     final metadataHeight = math.max(_SearchResultCard.ratingIconSize,
-        textHeight('0.0 0000', textTheme.labelMedium!));
-    final columns = math.max(2, (width / 180).floor());
+        textHeight('0.0 0000', _SearchResultCard.metadataStyle(context)));
+    final columns = isTv
+        ? (width / 105).round().clamp(4, 8)
+        : math.max(2, (width / 180).floor());
     final cardWidth = (width - (columns - 1) * 12) / columns;
 
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
           crossAxisSpacing: 12,
-          mainAxisSpacing: 20,
+          mainAxisSpacing: isTv ? 14 : 20,
           mainAxisExtent: cardWidth / _SearchResultCard.coverAspectRatio +
               titleHeight +
               metadataHeight +
@@ -116,29 +124,47 @@ class _SearchResultGrid extends StatelessWidget {
               _SearchResultCard.metadataSpacing +
               6),
       itemCount: items.length,
-      itemBuilder: (_, index) => _SearchResultCard(
+      itemBuilder: (_, index) {
+        final card = _SearchResultCard(
+          focusNode: index == 0 ? firstFocus : null,
           item: items[index],
           showRating: showRating,
           titleHeight: titleHeight,
-          titleStyle: titleStyle),
+          titleStyle: titleStyle,
+        );
+        if (index >= columns || onReturnToSearch == null) return card;
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowUp): onReturnToSearch!,
+          },
+          child: card,
+        );
+      },
     );
   }
 }
 
 class _SearchResultCard extends StatelessWidget {
   const _SearchResultCard({
+    required this.focusNode,
     required this.item,
     required this.showRating,
     required this.titleHeight,
     required this.titleStyle,
   });
 
-  static const coverAspectRatio = 0.7;
-  static const titleSpacing = 10.0;
-  static const metadataSpacing = 4.0;
+  static const coverAspectRatio = isTv ? 0.84 : 0.7;
+  static const titleSpacing = isTv ? 6.0 : 10.0;
+  static const metadataSpacing = isTv ? 2.0 : 4.0;
   static const ratingIconSize = 14.0;
 
+  static TextStyle metadataStyle(BuildContext context) => isTv
+      ? TextStyle(color: TvStyle.muted, fontSize: 13 * TvStyle.scale(context),
+          height: 1.15, fontWeight: FontWeight.w500)
+      : Theme.of(context).textTheme.labelMedium!;
+
   final BangumiItem item;
+  final FocusNode? focusNode;
   final bool showRating;
   final double titleHeight;
   final TextStyle titleStyle;
@@ -148,11 +174,14 @@ class _SearchResultCard extends StatelessWidget {
     final theme = Theme.of(context);
     final title = item.nameCn.isNotEmpty ? item.nameCn : item.name;
     final year = item.airDate.length >= 4 ? item.airDate.substring(0, 4) : '';
+    final label = metadataStyle(context);
     return Material(
       type: MaterialType.transparency,
       clipBehavior: Clip.antiAlias,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+          autofocus: focusNode != null,
+          focusNode: focusNode,
           onTap: () => context.pushNamed('/info/', arguments: item),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -182,17 +211,18 @@ class _SearchResultCard extends StatelessWidget {
             Row(children: [
               if (showRating && item.ratingScore > 0) ...[
                 Icon(Icons.star_rounded,
-                    size: ratingIconSize, color: theme.colorScheme.primary),
+                    size: ratingIconSize,
+                    color: isTv ? TvStyle.gold : theme.colorScheme.primary),
                 const SizedBox(width: 3),
                 Text(item.ratingScore.toStringAsFixed(1),
-                    style: theme.textTheme.labelMedium),
+                    style: isTv ? label.copyWith(color: TvStyle.gold) : label),
                 const SizedBox(width: 10),
               ],
               Expanded(
                   child: Text(year,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      style: isTv ? label : label.copyWith(
                           color: theme.colorScheme.onSurfaceVariant))),
             ]),
           ])),

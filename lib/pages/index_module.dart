@@ -23,6 +23,7 @@ import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/services/shaders/shader_asset_service.dart';
 import 'package:kazumi/services/sync/danmaku_shield_sync_service.dart';
+import 'package:kazumi/utils/tv.dart';
 
 final _tabTransition = CustomTransition(
   duration: const Duration(milliseconds: 70),
@@ -77,7 +78,7 @@ final indexModule = createModule(
           collectController: inject<CollectController>(),
           shaderAssetService: inject<ShaderAssetService>(),
           myController: inject<MyController>(),
-          downloadController: inject<DownloadController>(),
+          downloadController: isTv ? null : inject<DownloadController>(),
           danmakuShieldSync: inject<DanmakuShieldSyncService>(),
         ),
         transition: TransitionType.none,

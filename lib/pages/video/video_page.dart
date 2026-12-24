@@ -20,6 +20,8 @@ import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/player/episode_comments_sheet.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:kazumi/pages/player/player_item.dart';
+import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
+import 'package:kazumi/pages/player/tv_playback_style.dart';
 import 'package:kazumi/pages/video/episode_selection_panel.dart';
 import 'package:kazumi/pages/video/player_content_tabs.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
@@ -32,6 +34,7 @@ import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/episode_url.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({
@@ -47,7 +50,7 @@ class VideoPage extends StatefulWidget {
   final PlayerController playerController;
   final VideoPageController videoPageController;
   final HistoryController historyController;
-  final DownloadController downloadController;
+  final DownloadController? downloadController;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -60,7 +63,6 @@ class _VideoPageState extends State<VideoPage>
   bool _didInitializePlayback = false;
   bool _isExiting = false;
   HistoryController get historyController => widget.historyController;
-  DownloadController get downloadController => widget.downloadController;
   late bool playResume;
   bool showDebugLog = false;
   List<String> webviewLogLines = [];
@@ -187,16 +189,18 @@ class _VideoPageState extends State<VideoPage>
     }
     _revealCurrentEpisode();
 
-    _logSubscription = videoPageController.logStream.listen((log) {
-      if (mounted) {
-        setState(() {
-          webviewLogLines.add(log);
-          if (webviewLogLines.length > 100) {
-            webviewLogLines.removeAt(0);
-          }
-        });
-      }
-    });
+    if (!isTv) {
+      _logSubscription = videoPageController.logStream.listen((log) {
+        if (mounted) {
+          setState(() {
+            webviewLogLines.add(log);
+            if (webviewLogLines.length > 100) {
+              webviewLogLines.removeAt(0);
+            }
+          });
+        }
+      });
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -223,7 +227,7 @@ class _VideoPageState extends State<VideoPage>
     _pipModeListener();
     _desktopPipEntry?.remove();
     _desktopPipEntry = null;
-    if (!isDesktop()) {
+    if (!isTv && !isDesktop()) {
       try {
         ScreenBrightnessPlatform.instance.resetApplicationScreenBrightness();
       } catch (_) {}
@@ -354,9 +358,16 @@ class _VideoPageState extends State<VideoPage>
 
   Widget _buildPlayerBody(VideoPlayerLayout layout) {
     final bool playerLoading = playerController.playback.loading;
+    if (isTv) {
+      final failed = videoPageController.errorMessage != null ||
+          (!playerLoading && playerController.playback.mediaPlayer == null);
+      if (failed || videoPageController.loading || playerLoading) {
+        return _tvPlaybackStatus(failed);
+      }
+    }
     return Stack(
       children: [
-        Positioned.fill(
+        if (!isTv) Positioned.fill(
           child: Stack(
             children: [
               if (videoPageController.loading ||
@@ -489,9 +500,49 @@ class _VideoPageState extends State<VideoPage>
     );
   }
 
+  Widget _tvPlaybackStatus(bool failed) {
+    final selection = videoPageController.selectedEpisode;
+    return ColoredBox(
+      color: TvPlaybackStyle.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PlayerKeyboardShortcuts(
+              focusScopeNode: keyboardFocus,
+              shortcuts: const {},
+              actions: {
+                'episodes': _toggleSidePanel,
+                if (failed)
+                  'playorpause': () => changeEpisode(
+                        selection.episode,
+                        currentRoad: selection.road,
+                      ),
+              },
+            ),
+            if (failed)
+              const Icon(Icons.videocam_off_rounded,
+                  color: TvPlaybackStyle.accent, size: 44)
+            else
+              const CircularProgressIndicator(color: TvPlaybackStyle.accent),
+            const SizedBox(height: 22),
+            Text(failed ? '本集暂时无法播放' : '正在载入第 ${selection.episode} 集',
+                style: const TextStyle(color: TvPlaybackStyle.text,
+                    fontSize: 24, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            Text(failed ? '确定 重试　　↓ 选集或换线　　返回 退出' : '↓ 选集或换线　　返回 退出',
+                style: const TextStyle(
+                    color: TvPlaybackStyle.secondary, fontSize: 17)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget get episodePanel => Observer(builder: (context) {
         final downloads = <String, DownloadEpisode>{};
-        if (!videoPageController.isOfflineMode) {
+        final downloadController = widget.downloadController;
+        if (!isTv && downloadController != null && !videoPageController.isOfflineMode) {
           for (final record in downloadController.records) {
             if (record.bangumiId != videoPageController.bangumiItem.id ||
                 record.pluginName != videoPageController.currentPlugin.name) {
@@ -524,22 +575,26 @@ class _VideoPageState extends State<VideoPage>
           onEpisodeSelected: (episode, road) {
             if (episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {
+              if (isTv) _closeSidePanel();
               return;
             }
             _closeSidePanel();
             changeEpisode(episode, currentRoad: road);
           },
-          onDownload: (road) => showAdaptiveBottomSheet<void>(
-            context: context,
-            builder: (context) => DownloadEpisodeSheet(
-              road: road,
-              videoPageController: videoPageController,
-            ),
-          ),
+          onDownload: isTv || downloadController == null
+              ? null
+              : (road) => showAdaptiveBottomSheet<void>(
+                    context: context,
+                    builder: (context) => DownloadEpisodeSheet(
+                      road: road,
+                      videoPageController: videoPageController,
+                    ),
+                  ),
         );
       });
 
   Widget _buildTabBody({VoidCallback? onClose}) {
+    if (isTv) return episodePanel;
     final colors = Theme.of(context).colorScheme;
     final int episodeNum = videoPageController.commentsEpisode;
 

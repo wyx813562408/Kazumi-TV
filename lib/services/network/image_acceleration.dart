@@ -7,7 +7,7 @@ enum ImageAcceleration implements AccelerationMode {
   mirror;
 
   static ImageAcceleration get current =>
-      values.asNameMap()[GStorage.getSetting(SettingsKeys.imageAcceleration)] ??
+      values.asNameMap()[GStorage.getSetting<String>(SettingsKeys.imageAcceleration)] ??
       ech;
 
   @override

@@ -1,5 +1,6 @@
 import 'package:kazumi/services/player/syncplay_endpoint.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum SettingGroup {
   player,
@@ -60,7 +61,7 @@ class SettingsKeys {
   );
   static const autoUpdate = SettingKey<bool>(
     _SettingBoxKey.autoUpdate,
-    true,
+    !isTv,
     group: SettingGroup.update,
   );
   static const checkPluginUpdateOnStartup = SettingKey<bool>(
@@ -218,7 +219,7 @@ class SettingsKeys {
   );
   static const themeMode = SettingKey<String>(
     _SettingBoxKey.themeMode,
-    'system',
+    isTv ? 'dark' : 'system',
     group: SettingGroup.theme,
   );
   static const themeColor = SettingKey<String>(
@@ -278,7 +279,7 @@ class SettingsKeys {
   );
   static const imageAcceleration = SettingKey<String>(
     'imageAcceleration',
-    'ech',
+    isTv ? 'direct' : 'ech',
     group: SettingGroup.proxy,
   );
   // Unset modes inherit the old mirror switches (enabled by default).
@@ -289,7 +290,7 @@ class SettingsKeys {
   );
   static const rulesMirror = SettingKey<String>(
     'rulesMirror',
-    '',
+    isTv ? 'gitcode' : '',
     group: SettingGroup.proxy,
   );
   static const enableSystemProxy = SettingKey<bool>(

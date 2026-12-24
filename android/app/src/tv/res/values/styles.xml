@@ -1,0 +1,10 @@
+<resources>
+    <style name="TvNormalTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B0E19</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+    <style name="TvLaunchTheme" parent="TvNormalTheme">
+        <item name="android:windowBackground">@drawable/tv_launch</item>
+    </style>
+</resources>

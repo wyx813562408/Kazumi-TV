@@ -6,6 +6,7 @@ import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/proxy_aware_image_cache_manager.dart';
 import 'package:kazumi/utils/async_session.dart';
+import 'package:kazumi/utils/tv.dart';
 
 typedef AudioCallback = Future<void> Function();
 typedef AudioSeekCallback = Future<void> Function(Duration position);
@@ -54,6 +55,7 @@ class AudioController {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'io.github.Predidit.Kazumi.channel.audio',
         androidNotificationChannelName: 'Kazumi Playback',
+        androidNotificationIcon: isTv ? 'drawable/tv_playback' : 'mipmap/ic_launcher',
         androidNotificationOngoing: true,
       ),
     );

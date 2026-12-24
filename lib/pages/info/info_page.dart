@@ -15,16 +15,22 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/collect_button.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/collect/collect_type.dart';
+import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/pages/history/history_playback.dart';
 import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
 import 'package:kazumi/pages/info/rating_review_dialog.dart';
 import 'package:kazumi/pages/info/source_sheet.dart';
+import 'package:kazumi/pages/info/tv_info_page.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class InfoPage extends StatefulWidget {
   const InfoPage({
@@ -317,6 +323,10 @@ class _InfoPageState extends State<InfoPage>
 
   void _startWatching() {
     if (widget.pluginsController.pluginList.isEmpty) {
+      if (isTv) {
+        _offerRuleCatalog();
+        return;
+      }
       KazumiDialog.showToast(
         message: '还没有规则，无法开始观看',
         showActionButton: true,
@@ -328,11 +338,53 @@ class _InfoPageState extends State<InfoPage>
       );
       return;
     }
+    if (isTv) {
+      showDialog<void>(
+        context: context,
+        useSafeArea: false,
+        builder: (_) => Dialog.fullscreen(
+          child: SourceSheet(infoController: infoController),
+        ),
+      );
+      return;
+    }
     showAdaptiveBottomSheet<void>(
       context: context,
       maxHeightFactor: 0.88,
       builder: (_) => SourceSheet(infoController: infoController),
     );
+  }
+
+  Future<void> _changeCollection(CollectType type) async {
+    await infoController.collectController.addCollect(
+      infoController.bangumiItem,
+      type: type.value,
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _offerRuleCatalog() async {
+    final open = await KazumiDialog.show<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('添加播放来源'),
+        content: const Text('请在规则仓库中选择并安装至少一条规则，再返回这里开始观看。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('打开规则仓库'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && open == true) {
+      context.pushNamed('/settings/plugin/shop');
+    }
   }
 
   Future<void> _waitForMinimumBangumiInfoLoadingDuration(
@@ -344,8 +396,52 @@ class _InfoPageState extends State<InfoPage>
     }
   }
 
+  History? _latestOnline(BangumiItem item) {
+    final repository = inject<IHistoryRepository>();
+    if (repository.getPrivateMode()) return null;
+    History? latest;
+    // Look up only installed sources. The local box supports direct key reads.
+    for (final plugin in widget.pluginsController.pluginList) {
+      final entry = repository.getHistory(plugin.name, item);
+      if (entry == null ||
+          entry.bangumiItem.id != item.id ||
+          entry.entryKind != HistoryEntryKind.online ||
+          entry.lastWatchEpisode <= 0 ||
+          entry.lastSrc.isEmpty) {
+        continue;
+      }
+      if (latest == null || entry.lastWatchTime.isAfter(latest.lastWatchTime)) {
+        latest = entry;
+      }
+    }
+    return latest;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (isTv) {
+      final item = infoController.bangumiItem;
+      // Refresh the resume button on return from playback, without listening
+      // to every progress write while a different route is visible.
+      ModalRoute.isCurrentOf(context);
+      final resume = _latestOnline(item);
+      return TvInfoPage(
+        item: item,
+        loading: _showBangumiInfoSkeleton,
+        showRating: showRating,
+        collection: CollectType.fromValue(
+          infoController.collectController.getCollectType(item),
+        ),
+        onCollect: _changeCollection,
+        onPlay: _startWatching,
+        resume: resume == null
+            ? null
+            : (
+                episode: resume.lastWatchEpisode,
+                play: () => playHistory(resume, dialogs),
+              ),
+      );
+    }
     final showWindowButton = DesktopWindowConfig.showWindowButton;
     final topOffset = Platform.isMacOS && showWindowButton ? 22.0 : 0.0;
     return Scaffold(

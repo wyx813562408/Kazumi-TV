@@ -14,8 +14,11 @@ import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/pages/timeline/timeline_controller.dart';
+import 'package:kazumi/pages/timeline/tv_week.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/anime_season.dart';
+import 'package:kazumi/bean/tv/tv_shelf.dart';
+import 'package:kazumi/utils/tv.dart';
 
 part 'timeline_options.dart';
 part 'timeline_week_selector.dart';
@@ -35,6 +38,7 @@ class TimelinePage extends StatefulWidget {
 class _TimelinePageState extends State<TimelinePage> {
   TimelineController get _controller => widget.controller;
   late final bool _showRating;
+  int _tvDay = 0;
 
   @override
   void initState() {
@@ -133,6 +137,37 @@ class _TimelinePageState extends State<TimelinePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) {
+      return Observer(builder: (_) {
+        final today = DateTime.now().weekday;
+        final calendar = _controller.filterCalendar(
+          _controller.loadWatchingBangumiIds(),
+        );
+        final schedule = tvWeek(calendar, today: today, day: _tvDay);
+        return TvShelf(
+          section: _tvDay,
+          emptyTitle: '番剧放送表',
+          items: schedule.items,
+          dayLabels: schedule.dayLabels,
+          loading: _controller.isLoading,
+          showRating: _showRating,
+          onOpen: (item) => context.pushNamed('/info/', arguments: item),
+          filters: [
+            for (var day = 0; day <= 7; day++)
+              TvFilter(
+                selected: day == _tvDay,
+                label: tvDayLabel(day, today),
+                onPressed: () => setState(() => _tvDay = day),
+              ),
+          ],
+          empty: _controller.isTimeOut
+              ? BangumiMirrorErrorWidget(
+                  onRetry: () => _controller.loadSeason(_controller.selectedDate),
+                )
+              : Text(_tvDay == 0 ? '本周暂无符合条件的番剧' : '当天暂无符合条件的番剧'),
+        );
+      });
+    }
     return DefaultTabController(
       length: 7,
       initialIndex: DateTime.now().weekday - 1,

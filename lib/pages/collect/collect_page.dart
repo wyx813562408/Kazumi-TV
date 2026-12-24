@@ -16,6 +16,9 @@ import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/collect/collect_library_view.dart';
 import 'package:kazumi/pages/collect/collect_sync_dialog.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/bean/tv/tv_shelf.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class CollectPage extends StatefulWidget {
   const CollectPage({
@@ -34,6 +37,7 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
   bool get _syncDialogOpen => dialogs.isRunning;
   final Set<int> _pendingIds = {};
   late CollectLayout _layout;
+  CollectType _tvFilter = CollectType.none;
 
   Future<bool> _syncStep(
     CollectSyncStep step, {
@@ -107,6 +111,28 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) return Observer(builder: (_) {
+      final entries = collectController.collectibles
+          .where((entry) => !_tvFilter.isCollected || entry.type == _tvFilter.value)
+          .toList()..sort((a, b) => b.time.compareTo(a.time));
+      return TvShelf(
+        section: _tvFilter,
+        items: entries.map((entry) => entry.bangumiItem).toList(),
+        showRating: GStorage.getSetting(SettingsKeys.showRating),
+        onOpen: (item) => context.pushNamed('/info/', arguments: item),
+        filters: [
+          for (final type in const [CollectType.none, CollectType.watching,
+              CollectType.planToWatch, CollectType.watched])
+            TvFilter(
+              selected: type == _tvFilter,
+              label: type.isCollected ? type.label : '全部',
+              onPressed: () => setState(() => _tvFilter = type),
+            ),
+        ],
+        emptyTitle: '我的追番',
+        empty: _TvEmptyCollection(filter: _tvFilter),
+      );
+    });
     return Scaffold(
       appBar: SysAppBar(
         needTopOffset: false,
@@ -156,6 +182,47 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
           },
         ),
       ),
+    );
+  }
+}
+
+class _TvEmptyCollection extends StatelessWidget {
+  const _TvEmptyCollection({required this.filter});
+  final CollectType filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = TvStyle.scale(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.favorite_border_rounded,
+            size: 44 * scale, color: TvStyle.accent),
+        SizedBox(height: 12 * scale),
+        Text(
+          filter.isCollected ? '「${filter.label}」中还没有番剧' : '还没有追番',
+          style: TextStyle(
+            color: TvStyle.text,
+            fontSize: 23 * scale,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        SizedBox(height: 8 * scale),
+        const Text('在番剧详情页选择「追番」，就可以在这里找到它'),
+        SizedBox(height: 22 * scale),
+        FilledButton.icon(
+          onPressed: () => context.pushNamed('/search/'),
+          style: FilledButton.styleFrom(
+            minimumSize: Size(150 * scale, 46 * scale),
+            backgroundColor: TvStyle.accent,
+            foregroundColor: TvStyle.background,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            textStyle: TextStyle(fontSize: 17 * scale, fontWeight: FontWeight.w700),
+          ),
+          icon: const Icon(Icons.search_rounded),
+          label: const Text('去找番'),
+        ),
+      ],
     );
   }
 }

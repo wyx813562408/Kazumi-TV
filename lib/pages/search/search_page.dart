@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -8,6 +9,7 @@ import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
 import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
 import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
@@ -18,9 +20,11 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/date_time.dart';
 import 'package:kazumi/utils/search_parser.dart';
+import 'package:kazumi/utils/tv.dart';
 
 part 'search_filter_sheet.dart';
 part 'search_widgets.dart';
+part 'tv_search_page.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({
@@ -39,6 +43,8 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage> {
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
+  final _tvFirstItem = FocusNode();
+  String? _tvOrigin;
   final _scroll = ScrollController();
   // Preserve the input subtree when the header moves in or out of the scroll view.
   final _searchHeaderKey = GlobalKey();
@@ -57,6 +63,11 @@ class _SearchPageState extends State<SearchPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _submit(widget.initialQuery);
       });
+    } else if (isTv) {
+      // Leave the IME closed until the viewer moves up to the input field.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_hasSearched) _tvFirstItem.requestFocus();
+      });
     }
   }
 
@@ -64,6 +75,7 @@ class _SearchPageState extends State<SearchPage> {
   void dispose() {
     _input.dispose();
     _inputFocus.dispose();
+    _tvFirstItem.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -78,8 +90,12 @@ class _SearchPageState extends State<SearchPage> {
   Future<void> _submit(String value) async {
     final filters = SearchParser(value).toFilterState();
     final query = SearchParser.fromFilterState(filters);
-    _inputFocus.unfocus();
-    _writeInput(query);
+    if (isTv) {
+      FocusScope.of(context).focusedChild?.unfocus();
+    } else {
+      _inputFocus.unfocus();
+    }
+    _writeInput(isTv && _tvOrigin != null ? _tvQueryLabel(query) : query);
     setState(() => _submittedQuery = query);
     final request = _controller.searchBangumi(query, type: 'init');
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -124,7 +140,28 @@ class _SearchPageState extends State<SearchPage> {
     await _submit(result);
   }
 
+  void _tvBackToDiscovery() {
+    setState(() => _submittedQuery = null);
+    if (_tvOrigin == null) {
+      _inputFocus.requestFocus();
+    } else {
+      _writeInput('');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _hasSearched) return;
+        final target = _tvFirstItem.context;
+        if (target == null || !target.mounted || _tvFirstItem.parent == null) {
+          _inputFocus.requestFocus();
+          return;
+        }
+        _tvFirstItem.requestFocus();
+        Scrollable.ensureVisible(target, alignment: .5);
+      });
+    }
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
   void _clearSearch() {
+    if (isTv) _tvOrigin = null;
     _inputFocus.unfocus();
     _writeInput('');
     setState(() {
@@ -132,6 +169,7 @@ class _SearchPageState extends State<SearchPage> {
       _managingHistory = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (isTv) _inputFocus.requestFocus();
   }
 
   Widget _searchField() {
@@ -262,6 +300,7 @@ class _SearchPageState extends State<SearchPage> {
         .toList();
     final busy = _controller.isLoading;
     final failed = _controller.isTimeOut;
+    if (isTv) return _tvResultSlivers(width, items, busy);
     final submitted = SearchParser(_submittedQuery!).toFilterState();
     final summary = _filterSummary(submitted);
 
@@ -369,6 +408,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) return _tvSearchPage();
     return Scaffold(
       appBar: const SysAppBar(
           backgroundColor: Colors.transparent, title: Text('番剧搜索')),

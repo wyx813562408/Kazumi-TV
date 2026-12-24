@@ -13,6 +13,9 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/bean/tv/tv_shelf.dart';
+import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class PopularPage extends StatefulWidget {
   const PopularPage({
@@ -37,7 +40,8 @@ class _PopularPageState extends State<PopularPage> {
       initialScrollOffset: popularController.scrollOffset,
     );
     scrollController.addListener(scrollListener);
-    if (popularController.trendList.isEmpty) {
+    if (popularController.trendList.isEmpty &&
+        (!isTv || !popularController.isLoadingMore)) {
       popularController.queryBangumiByTrend();
     }
   }
@@ -66,6 +70,31 @@ class _PopularPageState extends State<PopularPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) return Observer(builder: (_) {
+      final controller = popularController;
+      final tag = controller.currentTag;
+      final items = tag.isEmpty ? controller.trendList : controller.bangumiList;
+      return TvShelf(
+        section: tag,
+        items: items.toList(),
+        showRating: GStorage.getSetting(SettingsKeys.showRating),
+        onOpen: (item) => context.pushNamed('/info/', arguments: item),
+        loading: controller.isLoadingMore,
+        onLoadMore: () {
+          if (controller.isLoadingMore) return;
+          if (tag.isEmpty) {
+            controller.queryBangumiByTrend();
+          } else {
+            controller.queryBangumiByTag();
+          }
+        },
+        empty: BangumiMirrorErrorWidget(
+          onRetry: () => tag.isEmpty
+              ? controller.queryBangumiByTrend(type: 'init')
+              : controller.queryBangumiByTag(type: 'init'),
+        ),
+      );
+    });
     return Scaffold(
       body: CustomScrollView(
         controller: scrollController,
@@ -260,8 +289,10 @@ class _PopularPageState extends State<PopularPage> {
 
   Future<void> _selectTag(String selected) async {
     if (!mounted || selected == popularController.currentTag) return;
-    scrollController.animateTo(0,
-        duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    if (scrollController.hasClients) {
+      scrollController.animateTo(0,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    }
     popularController.setCurrentTag(selected);
     if (selected.isEmpty) {
       popularController.clearBangumiList();

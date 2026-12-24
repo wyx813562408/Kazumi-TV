@@ -4,6 +4,10 @@ import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/pages/history/history_presentation.dart';
+import 'package:kazumi/pages/history/tv_history_view.dart';
+import 'package:kazumi/utils/tv.dart';
+import 'package:kazumi/bean/tv/tv_style.dart';
 
 class HistoryRecordTile extends StatelessWidget {
   const HistoryRecordTile({
@@ -17,6 +21,7 @@ class HistoryRecordTile extends StatelessWidget {
     required this.borderRadius,
     this.editing = false,
     this.busy = false,
+    this.autofocus = false,
   });
 
   final History history;
@@ -28,28 +33,14 @@ class HistoryRecordTile extends StatelessWidget {
   final BorderRadius borderRadius;
   final bool editing;
   final bool busy;
-
-  String get _position {
-    final progress = history.progresses[history.lastWatchEpisode]?.progress;
-    if (progress == null || progress.inSeconds <= 0) return '';
-    final seconds = (progress.inSeconds % 60).toString().padLeft(2, '0');
-    final minutes = (progress.inMinutes % 60).toString().padLeft(2, '0');
-    final position = progress.inHours > 0
-        ? '${progress.inHours}:$minutes:$seconds'
-        : '${progress.inMinutes}:$seconds';
-    return '看到 $position';
-  }
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final title = history.bangumiItem.nameCn.isEmpty
-        ? history.bangumiItem.name
-        : history.bangumiItem.nameCn;
-    final episode = history.lastWatchEpisodeName.isEmpty
-        ? '第 ${history.lastWatchEpisode} 话'
-        : history.lastWatchEpisodeName;
+    final title = history.displayTitle;
+    final episode = history.displayEpisode;
     final source = HistoryEntryKind.normalize(history.entryKind) ==
             HistoryEntryKind.offline
         ? '缓存'
@@ -57,7 +48,30 @@ class HistoryRecordTile extends StatelessWidget {
     final time =
         TimeOfDay.fromDateTime(history.lastWatchTime.toLocal()).format(context);
     final image = history.bangumiItem.images['large'] ?? '';
-    final position = _position;
+    final position = history.displayPosition;
+
+    if (isTv) {
+      final detailsOnly = history.entryKind == HistoryEntryKind.offline;
+      final watched = history.lastWatchTime.toLocal();
+      final date = DateUtils.isSameDay(watched, DateTime.now())
+          ? '今天'
+          : MaterialLocalizations.of(context).formatShortDate(watched);
+      return TvHistoryTile(
+        title: title,
+        episode: episode,
+        position: position,
+        poster: image,
+        metadata: [
+          '$date $time',
+          if (detailsOnly) '仅保存进度',
+          if (history.adapterName.isNotEmpty) history.adapterName,
+        ].join('  ·  '),
+        autofocus: autofocus,
+        detailsOnly: detailsOnly,
+        onOpen: editing || busy ? null : (detailsOnly ? onDetails : onPlay),
+        actions: _actions(context, wide: true),
+      );
+    }
 
     return Dismissible(
       key: ValueKey(history.key),
@@ -217,16 +231,17 @@ class HistoryRecordTile extends StatelessWidget {
     }
 
     final buttons = [
-      IconButton.filledTonal(
-        tooltip: '继续播放',
-        style: IconButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          backgroundColor: colors.primaryContainer,
-          foregroundColor: colors.onPrimaryContainer,
+      if (!isTv)
+        IconButton.filledTonal(
+          tooltip: '继续播放',
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: colors.primaryContainer,
+            foregroundColor: colors.onPrimaryContainer,
+          ),
+          onPressed: onPlay,
+          icon: const Icon(Icons.play_arrow_rounded),
         ),
-        onPressed: onPlay,
-        icon: const Icon(Icons.play_arrow_rounded),
-      ),
       KazumiMenuButton(
         menuChildren: [
           KazumiMenuItem(
@@ -255,6 +270,7 @@ class HistoryRecordTile extends StatelessWidget {
         ],
         builder: (context, toggle) => IconButton(
           tooltip: '更多操作',
+          color: isTv ? TvStyle.lilac : null,
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           onPressed: toggle,
           icon: const Icon(Icons.more_horiz_rounded),

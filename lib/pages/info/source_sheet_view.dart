@@ -3,8 +3,8 @@ part of 'source_sheet.dart';
 const _expandDuration = Duration(milliseconds: 250);
 const _expandCurve = Curves.easeInOutCubic;
 
-class _SourceSearchGroup {
-  const _SourceSearchGroup({
+class SourceSearchGroup {
+  const SourceSearchGroup({
     required this.name,
     required this.keyword,
     required this.status,
@@ -47,7 +47,7 @@ class _SourceSheetView extends StatefulWidget {
   });
 
   final String keyword;
-  final List<_SourceSearchGroup> groups;
+  final List<SourceSearchGroup> groups;
   final String? firstResultSource;
   final ValueChanged<String> onSourceSearch;
   final ValueChanged<String> onSourceAliasSearch;
@@ -176,7 +176,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
-  Widget _buildSourceGroup(_SourceSearchGroup group) {
+  Widget _buildSourceGroup(SourceSearchGroup group) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final display = _display[group.name] ?? _SourceDisplay.collapsed;
@@ -267,7 +267,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
-  Widget _buildSourceBody(_SourceSearchGroup group, {required bool showAll}) {
+  Widget _buildSourceBody(SourceSearchGroup group, {required bool showAll}) {
     if (!group.hasResults) {
       return SplitListRow(
         first: true,
@@ -350,7 +350,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
-  Widget _buildSourceMenu(_SourceSearchGroup group) => TooltipVisibility(
+  Widget _buildSourceMenu(SourceSearchGroup group) => TooltipVisibility(
         visible: false,
         child: KazumiMenuButton(
           animated: true,
@@ -380,7 +380,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
         ),
       );
 
-  Widget _buildResult(_SourceSearchGroup group, int index) {
+  Widget _buildResult(SourceSearchGroup group, int index) {
     final theme = Theme.of(context);
     final result = group.results[index];
     return SplitListRow(

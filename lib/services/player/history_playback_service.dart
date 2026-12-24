@@ -30,10 +30,14 @@ class HistoryPlaybackUnavailable extends HistoryPlaybackResult {
 /// The history page and the my page share this one resolution path; cards
 /// carry no source-lookup logic of their own.
 class HistoryPlaybackService {
-  HistoryPlaybackService(this._pluginsController, this._downloadController);
+  HistoryPlaybackService(this._pluginsController, DownloadController downloads)
+      : _downloadController = downloads;
+
+  HistoryPlaybackService.online(this._pluginsController)
+      : _downloadController = null;
 
   final PluginsController _pluginsController;
-  final DownloadController _downloadController;
+  final DownloadController? _downloadController;
 
   /// [cancelToken] lets the caller abort the online lookup, e.g. when the
   /// loading dialog it put up is dismissed.
@@ -43,7 +47,11 @@ class HistoryPlaybackService {
   }) async {
     if (HistoryEntryKind.normalize(history.entryKind) ==
         HistoryEntryKind.offline) {
-      final args = _offlineArgs(history);
+      final downloads = _downloadController;
+      if (downloads == null) {
+        return const HistoryPlaybackUnavailable('请在番剧详情中选择在线来源');
+      }
+      final args = _offlineArgs(history, downloads);
       return args == null
           ? const HistoryPlaybackUnavailable('未找到可用缓存')
           : HistoryPlaybackReady(args);
@@ -95,8 +103,8 @@ class HistoryPlaybackService {
     }
   }
 
-  VideoPlaybackArgs? _offlineArgs(History history) {
-    final downloadedEpisodes = _downloadController.getCompletedEpisodes(
+  VideoPlaybackArgs? _offlineArgs(History history, DownloadController downloads) {
+    final downloadedEpisodes = downloads.getCompletedEpisodes(
       history.bangumiItem.id,
       history.adapterName,
     );
@@ -123,7 +131,7 @@ class HistoryPlaybackService {
       return null;
     }
 
-    final localPath = _downloadController.getLocalVideoPath(
+    final localPath = downloads.getLocalVideoPath(
       history.bangumiItem.id,
       history.adapterName,
       targetEpisode.episodeNumber,

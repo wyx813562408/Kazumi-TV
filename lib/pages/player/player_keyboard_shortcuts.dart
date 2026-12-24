@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
+import 'package:kazumi/utils/tv.dart';
 
 typedef PlayerShortcutAction = FutureOr<void> Function();
 
@@ -31,6 +32,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
     this.longPressActions = const <String, PlayerLongPressShortcutActions>{},
     this.isBlocked,
     this.shortcuts,
+    this.tvMode = isTv,
   });
 
   final FocusNode focusScopeNode;
@@ -38,6 +40,7 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
   final Map<String, PlayerLongPressShortcutActions> longPressActions;
   final bool Function()? isBlocked;
   final Map<String, List<String>>? shortcuts;
+  final bool tvMode;
 
   @override
   State<PlayerKeyboardShortcuts> createState() =>
@@ -45,6 +48,23 @@ class PlayerKeyboardShortcuts extends StatefulWidget {
 }
 
 class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
+  static final _remoteActions = <LogicalKeyboardKey, String>{
+    LogicalKeyboardKey.select: 'playorpause',
+    LogicalKeyboardKey.enter: 'playorpause',
+    LogicalKeyboardKey.numpadEnter: 'playorpause',
+    LogicalKeyboardKey.mediaPlayPause: 'playorpause',
+    LogicalKeyboardKey.mediaPlay: 'play',
+    LogicalKeyboardKey.mediaPause: 'pause',
+    LogicalKeyboardKey.mediaTrackPrevious: 'prev',
+    LogicalKeyboardKey.mediaTrackNext: 'next',
+    LogicalKeyboardKey.mediaRewind: 'rewind',
+    LogicalKeyboardKey.mediaFastForward: 'forward',
+    LogicalKeyboardKey.arrowLeft: 'rewind',
+    LogicalKeyboardKey.arrowRight: 'forward',
+    LogicalKeyboardKey.arrowDown: 'episodes',
+    LogicalKeyboardKey.arrowUp: 'controls',
+  };
+
   late Map<String, List<String>> _shortcuts;
   final Map<LogicalKeyboardKey, PlayerLongPressShortcutActions>
       _activeLongPressKeys =
@@ -93,6 +113,19 @@ class _PlayerKeyboardShortcutsState extends State<PlayerKeyboardShortcuts> {
 
     if (!_shouldHandleShortcut()) {
       return KeyEventResult.ignored;
+    }
+
+    if (widget.tvMode) {
+      // A focused button owns its own directions and activation. On the
+      // video surface, one remote press is one action, even with key repeat.
+      if (!widget.focusScopeNode.hasPrimaryFocus) return KeyEventResult.ignored;
+      final name = _remoteActions[event.logicalKey];
+      if (name != null) {
+        final action = widget.actions[name];
+        if (action == null) return KeyEventResult.ignored;
+        if (event is KeyDownEvent) _invokeAction(action);
+        return KeyEventResult.handled;
+      }
     }
 
     final keyLabel = event.logicalKey.keyLabel.isNotEmpty

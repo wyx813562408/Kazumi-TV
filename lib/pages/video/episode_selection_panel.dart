@@ -13,7 +13,9 @@ import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/video/episode_range_strip.dart';
 import 'package:kazumi/pages/video/episode_road_picker.dart';
 import 'package:kazumi/pages/video/player_panel_layout.dart';
+import 'package:kazumi/pages/video/tv_episode_picker.dart';
 import 'package:kazumi/utils/episode_url.dart';
+import 'package:kazumi/utils/tv.dart';
 
 enum _EpisodeViewMode { grid, list }
 
@@ -25,10 +27,11 @@ class EpisodeSelectionPanel extends StatefulWidget {
     required this.selectedRoad,
     required this.selectedEpisode,
     required this.onEpisodeSelected,
-    required this.downloads,
-    this.onDownload,
+    Map<String, DownloadEpisode> downloads = const {},
+    ValueChanged<int>? onDownload,
     this.isOffline = false,
-  });
+  })  : downloads = isTv ? const {} : downloads,
+        onDownload = isTv ? null : onDownload;
 
   final String title;
   final List<Road> roads;
@@ -204,7 +207,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
   }
 
   Future<void> revealCurrentEpisode() async {
-    if (!_canLocate) return;
+    if (isTv || !_canLocate) return;
     final targetRoad = widget.selectedRoad;
     final ranges = EpisodeRanges(widget.roads[targetRoad].data.length);
     final targetRange = ranges.indexOf(widget.selectedEpisode);
@@ -272,6 +275,15 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
 
   @override
   Widget build(BuildContext context) {
+    if (isTv) {
+      return TvEpisodePicker(
+        title: widget.title,
+        roads: widget.roads,
+        selectedRoad: widget.selectedRoad,
+        selectedEpisode: widget.selectedEpisode,
+        onEpisodeSelected: widget.onEpisodeSelected,
+      );
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final road = _currentVisibleRoad;

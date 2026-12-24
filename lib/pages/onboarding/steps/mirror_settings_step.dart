@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/settings/network_mirror_settings.dart';
 import 'package:kazumi/pages/onboarding/onboarding_step_layout.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class MirrorSettingsStep extends StatelessWidget {
   const MirrorSettingsStep({super.key});
@@ -12,12 +13,14 @@ class MirrorSettingsStep extends StatelessWidget {
       shape: OnboardingIconShape.clover,
     ),
     title: '让连接更顺畅',
-    subtitle: '番剧信息、规则仓库与图片默认已开启加速，可按网络情况调整。',
+    subtitle: isTv
+        ? '番剧信息与规则仓库使用镜像，海报直接加载。可按网络情况调整。'
+        : '番剧信息、规则仓库与图片默认已开启加速，可按网络情况调整。',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         NetworkMirrorSettings(margin: EdgeInsets.zero),
-        OnboardingHint(text: '可在「设置 → 网络设置」中调整。'),
+        OnboardingHint(text: isTv ? '可在「我的 → 电视设置」中调整。' : '可在「设置 → 网络设置」中调整。'),
       ],
     ),
   );

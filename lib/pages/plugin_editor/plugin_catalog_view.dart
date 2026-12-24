@@ -26,16 +26,19 @@ class PluginCatalogView extends StatefulWidget {
   const PluginCatalogView({
     super.key,
     required this.controller,
-  }) : _scrollViewBuilder = null;
+  })  : _scrollViewBuilder = null,
+        onInstalled = null;
 
   const PluginCatalogView.onboarding({
     super.key,
     required this.controller,
+    this.onInstalled,
     required Widget Function(BuildContext context, List<Widget> slivers)
         builder,
   }) : _scrollViewBuilder = builder;
 
   final PluginsController controller;
+  final VoidCallback? onInstalled;
   final Widget Function(BuildContext context, List<Widget> slivers)?
       _scrollViewBuilder;
 
@@ -121,8 +124,11 @@ class _PluginCatalogViewState extends State<PluginCatalogView> {
     if (!_installing.add(item.name)) return;
     setState(() {});
     try {
-      await updatePluginWithFeedback(_controller, item.name,
+      final result = await updatePluginWithFeedback(_controller, item.name,
           installing: status == PluginCatalogItemStatus.install);
+      if (mounted && result == PluginUpdateResult.updated) {
+        widget.onInstalled?.call();
+      }
     } finally {
       if (mounted) setState(() => _installing.remove(item.name));
     }

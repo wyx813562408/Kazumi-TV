@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
+import 'package:kazumi/pages/player/tv_player_menu.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
@@ -37,6 +38,7 @@ import 'package:saver_gallery/saver_gallery.dart';
 import 'package:kazumi/services/player/audio_controller.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/services/platform/player_menu_service.dart';
 
 class PlayerItem extends StatefulWidget {
@@ -357,9 +359,27 @@ class _PlayerItemState extends State<PlayerItem>
 
   void _initKeyboardActions() {
     keyboardActions = {
-      'playorpause': () => playerController.playOrPause(),
-      'forward': handleShortcutForwardDown,
-      'rewind': handleShortcutRewind,
+      'playorpause': () {
+        if (isTv) showVideoController();
+        return playerController.playOrPause();
+      },
+      if (isTv) ...{
+        'play': () {
+          showVideoController();
+          return playerController.play();
+        },
+        'pause': () {
+          showVideoController();
+          return playerController.pause();
+        },
+        'controls': _showTvMenu,
+        'episodes': () {
+          hideVideoController();
+          widget.onToggleSidePanel?.call();
+        },
+      },
+      'forward': isTv ? () => _seekArrowStep(1) : handleShortcutForwardDown,
+      'rewind': () => _seekArrowStep(-1),
       'next': () => handlePreNextEpisode('next'),
       'prev': () => handlePreNextEpisode('prev'),
       'volumeup': () => handleShortcutVolumeChange('up'),
@@ -377,11 +397,33 @@ class _PlayerItemState extends State<PlayerItem>
       'speeddown': () => handleSpeedChange('down'),
     };
     keyboardLongPressActions = {
-      'forward': PlayerLongPressShortcutActions(
-        onRepeat: handleShortcutForwardRepeat,
-        onRelease: handleShortcutForwardUp,
-      ),
+      if (!isTv)
+        'forward': PlayerLongPressShortcutActions(
+          onRepeat: handleShortcutForwardRepeat,
+          onRelease: handleShortcutForwardUp,
+        ),
     };
+  }
+
+  Future<void> _showTvMenu() async {
+    hideVideoController();
+    final action = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      barrierColor: Colors.transparent,
+      builder: (_) => Observer(builder: (_) => TvPlayerMenu(
+            playing: playerController.playback.playing,
+            danmakuOn: playerController.danmaku.danmakuOn,
+            speed: playerController.playback.playerSpeed,
+            aspectRatio: playerController.panel.aspectRatioMode,
+            onSpeed: setPlaybackSpeed,
+            onAspectRatio: (value) =>
+                playerController.panel.aspectRatioMode = value,
+          )),
+    );
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    widget.keyboardFocus.requestFocus();
+    if (action != null) await keyboardActions[action]?.call();
   }
 
   void _initPlayerMenu() {
@@ -426,11 +468,14 @@ class _PlayerItemState extends State<PlayerItem>
     widget.changeEpisode(targetEpisode, currentRoad: currentRoad);
   }
 
-  Future<void> handleShortcutRewind() async {
+  Future<void> _seekArrowStep(int direction) async {
+    if (isTv) showVideoController();
     try {
       await _seekWithPlayerTimer(
         () => playerController.seekBy(
-          Duration(seconds: -playerController.playback.arrowKeySkipTime),
+          Duration(
+            seconds: direction * playerController.playback.arrowKeySkipTime,
+          ),
         ),
       );
     } catch (e) {
@@ -457,15 +502,7 @@ class _PlayerItemState extends State<PlayerItem>
       playerController.panel.showPlaySpeed = false;
       await setPlaybackSpeed(lastPlayerSpeed);
     } else {
-      try {
-        await _seekWithPlayerTimer(
-          () => playerController.seekBy(
-            Duration(seconds: playerController.playback.arrowKeySkipTime),
-          ),
-        );
-      } catch (e) {
-        KazumiLogger().e('PlayerController: seek failed', error: e);
-      }
+      await _seekArrowStep(1);
     }
   }
 
@@ -583,6 +620,12 @@ class _PlayerItemState extends State<PlayerItem>
       return;
     }
     if (playerController.danmaku.danDanmakus.isEmpty) {
+      if (isTv) {
+        KazumiDialog.showToast(message: playerController.danmaku.danmakuLoading
+            ? '弹幕加载中，请稍后重试'
+            : '本集暂无弹幕');
+        return;
+      }
       showDanmakuSwitch();
       unawaited(_updateAndroidPIPActions(force: true));
       return;
@@ -1122,7 +1165,7 @@ class _PlayerItemState extends State<PlayerItem>
               .applyExternalVolume(playerController.playback.playerVolume);
         }
       }
-      if (!isDesktop() && !playerController.panel.brightnessSeeking) {
+      if (!isTv && !isDesktop() && !playerController.panel.brightnessSeeking) {
         ScreenBrightnessPlatform.instance.application.then((value) {
           if (!mounted) return;
           playerController.panel.brightness = value;
@@ -1281,7 +1324,7 @@ class _PlayerItemState extends State<PlayerItem>
     autoPlayNext = GStorage.getSetting(SettingsKeys.autoPlayNext);
     backgroundPlayback = GStorage.getSetting(SettingsKeys.backgroundPlayback);
     brightnessVolumeGesture =
-        GStorage.getSetting(SettingsKeys.brightnessVolumeGesture);
+        !isTv && GStorage.getSetting(SettingsKeys.brightnessVolumeGesture);
     playerControllerLayerDisappearTime =
         GStorage.getSetting(SettingsKeys.playerControllerLayerDisappearTime);
     longPressPlaySpeed =
@@ -1502,7 +1545,7 @@ class _PlayerItemState extends State<PlayerItem>
                       top: 25,
                       right: 15,
                       bottom: 15,
-                      child: (isDesktop() || playerController.panel.lockPanel)
+                      child: (isTv || isDesktop() || playerController.panel.lockPanel)
                           ? Container()
                           : PlayerGestureDetector(
                               onSeekStart: () {

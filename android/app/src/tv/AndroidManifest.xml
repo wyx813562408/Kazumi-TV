@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+
+    <application
+        android:banner="@drawable/tv_banner"
+        android:icon="@drawable/tv_icon"
+        android:label="Kazumi TV"
+        tools:replace="android:label,android:icon"
+        tools:remove="android:requestLegacyExternalStorage">
+        <!-- Keep audio_service for playback and media keys. -->
+        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" tools:node="remove" />
+        <receiver android:name="com.pravera.flutter_foreground_task.service.RebootReceiver" tools:node="remove" />
+        <receiver android:name="com.pravera.flutter_foreground_task.service.RestartReceiver" tools:node="remove" />
+        <activity
+            android:name=".MainActivity"
+            android:banner="@drawable/tv_banner"
+            android:theme="@style/TvLaunchTheme"
+            tools:replace="android:theme"
+            android:screenOrientation="landscape">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/TvNormalTheme"
+                tools:replace="android:resource" />
+            <!-- Leave kazumi:// links to the original app. Keep both TV and OEM launchers. -->
+            <intent-filter tools:node="removeAll" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

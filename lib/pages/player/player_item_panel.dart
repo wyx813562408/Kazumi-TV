@@ -24,11 +24,13 @@ import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
 import 'package:kazumi/pages/settings/danmaku/danmaku_settings_sheet.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/utils/format.dart';
 import 'package:kazumi/pages/player/player_transport_bar.dart';
 import 'package:kazumi/pages/player/player_screenshot_controls.dart';
 import 'package:kazumi/pages/player/player_progress_bar.dart';
+import 'package:kazumi/pages/player/tv_player_menu.dart';
 
 class PlayerItemPanel extends StatefulWidget {
   const PlayerItemPanel({
@@ -430,11 +432,35 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => _buildPanel(
-          constraints.maxWidth < MediaQuery.textScalerOf(context).scale(600),
-        ),
-      );
+  Widget build(BuildContext context) {
+    if (isTv) {
+      return Observer(builder: (_) {
+        // Do not subscribe to position ticks when the overlay is hidden.
+        final visible = playerController.panel.showVideoController;
+        final playback = playerController.playback;
+        return AnimatedSwitcher(
+          duration: widget.disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          child: visible
+              ? TvPlayerOverlay(
+                  title: playerController.mediaTitle,
+                  playing: playback.playing,
+                  position: playback.currentPosition,
+                  buffered: playback.buffer,
+                  duration: playback.duration,
+                  seekSeconds: playback.arrowKeySkipTime,
+                )
+              : null,
+        );
+      });
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildPanel(
+        constraints.maxWidth < MediaQuery.textScalerOf(context).scale(600),
+      ),
+    );
+  }
 
   Widget _buildPanel(bool compact) {
     return Stack(
