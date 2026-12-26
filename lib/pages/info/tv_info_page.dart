@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
+import 'package:kazumi/bean/tv/tv_spotlight.dart';
 import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
@@ -113,14 +114,11 @@ class TvInfoPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final poster = ['large', 'common', 'medium', 'small']
-        .map((key) => item.images[key]?.trim() ?? '')
-        .where((url) => url.isNotEmpty)
-        .firstOrNull;
+    final poster = tvCover(item, large: true);
     return Scaffold(
       backgroundColor: TvStyle.background,
       body: DecoratedBox(
-        decoration: poster == null
+        decoration: poster.isEmpty
             ? TvStyle.backdrop
             : const BoxDecoration(color: TvStyle.background),
         child: LayoutBuilder(
@@ -128,11 +126,11 @@ class TvInfoPage extends StatelessWidget {
             final width = bounds.maxWidth;
             final artWidth = width * .54;
             final scale = width / 960;
-            final copyWidth = width * (poster == null ? .74 : .50);
+            final copyWidth = width * (poster.isEmpty ? .74 : .50);
             return Stack(
               fit: StackFit.expand,
               children: [
-                if (poster != null)
+                if (poster.isNotEmpty)
                   Positioned(
                     right: 0,
                     top: 0,

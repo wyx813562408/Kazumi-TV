@@ -23,6 +23,7 @@ import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/player/tv_source_fallback.dart';
 import 'package:kazumi/services/plugin/captcha_verification_service.dart';
 import 'package:kazumi/services/plugin/plugin_search_service.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
@@ -143,6 +144,12 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
               title: searchItem.name,
               src: searchItem.src,
               roads: roads,
+              tvAlternatives: isTv ? (_) async => TvSourceOption.fromResults(
+                _pluginsController.pluginList,
+                widget.infoController.pluginSearchResponseList.where((response) =>
+                    widget.infoController.pluginSearchStatus[response.pluginName] ==
+                    PluginSearchStatus.success),
+              ) : null,
             ),
           ));
     }, onError: (error, stackTrace) {

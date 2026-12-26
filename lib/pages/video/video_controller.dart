@@ -14,6 +14,7 @@ import 'package:kazumi/services/video_source/services.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/player/tv_source_fallback.dart';
 import 'package:kazumi/modules/bangumi/episode_item.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/comments/comment_response.dart';
@@ -420,6 +421,7 @@ abstract class _VideoPageController with Store implements Disposable {
     int episode, {
     int currentRoad = 0,
     int offset = 0,
+    TvPlaybackTarget? fallback,
     required PlayerController playerController,
   }) async {
     final session = _playbackSessions.begin();
@@ -427,7 +429,22 @@ abstract class _VideoPageController with Store implements Disposable {
       episode: episode,
       road: currentRoad,
     );
-    _beginEpisodeSwitch(selection);
+    if (isTv && fallback != null) {
+      runInAction(() {
+        currentPlugin = fallback.source.plugin;
+        title = fallback.source.title;
+        src = fallback.source.src;
+        roadList = ObservableList.of(fallback.roads);
+        _beginEpisodeSwitch(selection);
+      });
+      // A previous frame may still report a result after a timeout. A new
+      // WebView also resets parser mode when the new plugin uses another one.
+      final previous = _videoSourceService;
+      _videoSourceService = null;
+      if (previous != null) unawaited(previous.dispose());
+    } else {
+      _beginEpisodeSwitch(selection);
+    }
     _danmakuSessions.cancel();
     playerController.danmaku.finishDanmakuLoad();
     _videoSourceService?.cancel();
@@ -468,6 +485,7 @@ abstract class _VideoPageController with Store implements Disposable {
     await _resolveWithVideoSourceService(
       urlItem,
       offset,
+      fallback: fallback != null,
       resolvedEpisode: resolvedEpisode,
       session: session,
       playerController: playerController,
@@ -590,14 +608,22 @@ abstract class _VideoPageController with Store implements Disposable {
   Future<void> _resolveWithVideoSourceService(
     String url,
     int offset, {
+    required bool fallback,
     required EpisodeRef resolvedEpisode,
     required AsyncSession session,
     required PlayerController playerController,
   }) async {
     _videoSourceService ??= WebViewVideoSourceService();
 
+    var unsupportedRuntime = false;
     await _logSubscription?.cancel();
     _logSubscription = _videoSourceService!.onLog.listen((log) {
+      if (isTv && log.startsWith('Console [') &&
+          (log.contains('globalThis is not defined') ||
+           log.contains('WebAssembly is not defined') ||
+           log.contains('WebAssembly.CompileError'))) {
+        unsupportedRuntime = true;
+      }
       if (!_logStreamController.isClosed) {
         _logStreamController.add(log);
       }
@@ -608,14 +634,16 @@ abstract class _VideoPageController with Store implements Disposable {
         url,
         useLegacyParser: currentPlugin.useLegacyParser,
         offset: offset,
+        timeout: Duration(seconds: isTv ? (fallback ? 8 : 12) : 15),
       );
 
       if (session.isStale) {
         return;
       }
       _finishLoading();
-      KazumiLogger()
-          .i('VideoPageController: resolved video URL: ${source.url}');
+      KazumiLogger().i(isTv
+          ? 'VideoPageController: resolved video source (${source.format.name})'
+          : 'VideoPageController: resolved video URL: ${source.url}');
 
       final bool forceAdBlocker =
           GStorage.getSetting(SettingsKeys.forceAdBlocker);
@@ -662,7 +690,12 @@ abstract class _VideoPageController with Store implements Disposable {
       if (session.isStale) {
         return;
       }
-      _failLoading('视频解析超时，请重试');
+      if (isTv) {
+        KazumiLogger().w('TV WebView: source resolution timed out '
+            '(legacyParser=${currentPlugin.useLegacyParser}, '
+            'unsupportedRuntime=$unsupportedRuntime)');
+      }
+      _failLoading(unsupportedRuntime ? '当前线路与电视内核不兼容' : '视频解析超时，请重试');
     } on VideoSourceCancelledException {
       KazumiLogger().i('VideoPageController: video URL resolution cancelled');
     } catch (e) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
+import 'package:kazumi/bean/tv/tv_spotlight.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
@@ -60,7 +61,7 @@ class HistoryRecordTile extends StatelessWidget {
         title: title,
         episode: episode,
         position: position,
-        poster: image,
+        poster: tvCover(history.bangumiItem),
         metadata: [
           '$date $time',
           if (detailsOnly) '仅保存进度',

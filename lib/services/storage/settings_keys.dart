@@ -279,7 +279,7 @@ class SettingsKeys {
   );
   static const imageAcceleration = SettingKey<String>(
     'imageAcceleration',
-    isTv ? 'direct' : 'ech',
+    isTv ? 'automatic' : 'ech',
     group: SettingGroup.proxy,
   );
   // Unset modes inherit the old mirror switches (enabled by default).

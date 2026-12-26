@@ -58,13 +58,25 @@ class BangumiClient {
   }) async {
     final uri = Uri.parse(url);
     var route = _route(uri, requiresAuth);
+    final tvSearch = isTv &&
+        !requiresAuth &&
+        method == 'POST' &&
+        uri.origin == ApiEndpoints.bangumiAPIDomain &&
+        uri.path == '/v0/search/subjects';
+    BangumiAcceleration? fallback;
     // Personal builds do not have the upstream CI's mirror credentials.
     if (isTv && route == BangumiAcceleration.mirror &&
         _isProtectedMirrorPath(method, uri.path) &&
         bangumiMirrorCredentials.values.any((value) => value.isEmpty)) {
-      route = BangumiAcceleration.direct;
+      // Public search is read-only. Avoid depending on the TV's DNS for the
+      // first attempt, and only retry the same query on the official host.
+      route = tvSearch ? BangumiAcceleration.ech : BangumiAcceleration.direct;
+      if (tvSearch) fallback = BangumiAcceleration.direct;
+    } else if (tvSearch && route == BangumiAcceleration.direct) {
+      fallback = BangumiAcceleration.ech;
     }
-    try {
+
+    Future<dynamic> send(BangumiAcceleration route) async {
       final response = await DioFactory.bangumiDio.request(
         route == BangumiAcceleration.mirror
             ? ApiEndpoints.bangumiMirrorDomain +
@@ -75,6 +87,8 @@ class BangumiClient {
         queryParameters: queryParameters,
         options: Options(
           method: method,
+          connectTimeout: fallback == null ? null : const Duration(seconds: 4),
+          receiveTimeout: fallback == null ? null : const Duration(seconds: 7),
           headers: _headers(
             route: route,
             requiresAuth: requiresAuth,
@@ -88,10 +102,30 @@ class BangumiClient {
         cancelToken: cancelToken,
       );
       return response.data;
+    }
+
+    try {
+      if (fallback == null) return await send(route);
+      try {
+        return await send(route);
+      } on DioException catch (e) {
+        if (cancelToken?.isCancelled == true || !_canRetrySearch(e)) rethrow;
+        return await send(fallback);
+      }
     } on DioException catch (e) {
       throw await NetworkErrorMapper.mapException(e);
     }
   }
+
+  static bool _canRetrySearch(DioException error) => switch (error.type) {
+    DioExceptionType.connectionError ||
+    DioExceptionType.connectionTimeout ||
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout => true,
+    DioExceptionType.badResponse =>
+      const {502, 503, 504}.contains(error.response?.statusCode),
+    _ => false,
+  };
 
   /// Requests carrying the access token only reach the official API over ECH.
   BangumiAcceleration _route(Uri uri, bool requiresAuth) {

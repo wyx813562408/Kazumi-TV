@@ -5,6 +5,8 @@ import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/player/tv_source_fallback.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
 import 'package:kazumi/utils/episode_url.dart';
@@ -88,14 +90,33 @@ class HistoryPlaybackService {
       if (roads.isEmpty) {
         return null;
       }
+      final title = history.bangumiItem.nameCn.isEmpty
+          ? history.bangumiItem.name
+          : history.bangumiItem.nameCn;
       return OnlineVideoPlaybackArgs(
         bangumiItem: history.bangumiItem,
         plugin: targetPlugin,
-        title: history.bangumiItem.nameCn.isEmpty
-            ? history.bangumiItem.name
-            : history.bangumiItem.nameCn,
+        title: title,
         src: history.lastSrc,
         roads: roads,
+        fromHistory: isTv,
+        tvAlternatives: !isTv ? null : (token) async {
+          final plugins = _pluginsController.pluginList.toList();
+          final matches = <TvSourceOption>[];
+          await Future.wait(plugins.map((plugin) async {
+            try {
+              final response = await plugin.queryBangumi(title, cancelToken: token);
+              if (!token.isCancelled) {
+                matches.addAll(TvSourceOption.fromResults([plugin], [response]));
+              }
+            } catch (_) {
+              // A failed or interactive source cannot be used automatically.
+            }
+          })).timeout(const Duration(seconds: 5), onTimeout: () => []);
+          final snapshot = matches.toList();
+          snapshot.sort((a, b) => plugins.indexOf(a.plugin).compareTo(plugins.indexOf(b.plugin)));
+          return snapshot;
+        },
       );
     } catch (_) {
       KazumiLogger().w("QueryManager: failed to query roads");

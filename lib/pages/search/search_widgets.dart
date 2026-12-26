@@ -191,9 +191,11 @@ class _SearchResultCard extends StatelessWidget {
                   aspectRatio: coverAspectRatio,
                   child: LayoutBuilder(
                       builder: (_, constraints) => NetworkImgLayer(
-                            src: item.images['large'] ??
-                                item.images['common'] ??
-                                '',
+                            src: isTv
+                                ? tvCover(item)
+                                : item.images['large'] ??
+                                    item.images['common'] ??
+                                    '',
                             width: constraints.maxWidth,
                             height: constraints.maxHeight,
                           )),

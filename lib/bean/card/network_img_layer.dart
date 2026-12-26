@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/tv/tv_poster_scope.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/image_extension.dart';
+import 'package:kazumi/utils/tv.dart';
 
 typedef _DecodeSize = (int?, int?);
 
@@ -114,10 +116,13 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
 
     final (memCacheWidth, memCacheHeight) =
         _resolveDecodeSize(_cacheSize(context));
+    final cacheKey = isTv ? TvPosterScope.cacheKey(context, imageUrl) : null;
     return ClipRRect(
       clipBehavior: Clip.antiAlias,
       borderRadius: _borderRadius,
       child: CachedNetworkImage(
+        key: cacheKey == null ? null : ValueKey(cacheKey),
+        cacheKey: cacheKey,
         imageUrl: imageUrl,
         width: widget.width,
         height: widget.height,
@@ -132,7 +137,7 @@ class _NetworkImgLayerState extends State<NetworkImgLayer> {
         filterQuality: widget.filterQuality,
         color: widget.color,
         colorBlendMode: widget.colorBlendMode,
-        errorListener: (e) {
+        errorListener: isTv ? null : (e) {
           KazumiLogger().w("NetworkImage: network image load error", error: e);
         },
         errorWidget: (context, url, error) => _placeholder(context),

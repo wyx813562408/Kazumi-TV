@@ -9,6 +9,8 @@ import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     as android_webview;
 import 'package:kazumi/utils/media.dart';
 import 'package:kazumi/utils/http_headers.dart';
+import 'package:kazumi/utils/tv.dart';
+import 'package:kazumi/webview/video/tv_legacy_script.dart';
 
 class VideoWebviewImpl
     extends VideoWebviewController<PlatformInAppWebViewController> {
@@ -16,6 +18,8 @@ class VideoWebviewImpl
   bool hasRegisteredHandlers = false;
   bool useLegacyParser = false;
   Timer? videoParserTimer;
+  final _tvScript = TvLegacyScript();
+  bool _active = false;
 
   @override
   Future<void> init() async {
@@ -25,6 +29,7 @@ class VideoWebviewImpl
         initialSize: const Size(360, 640),
         initialSettings: InAppWebViewSettings(
           userAgent: getRandomUA(),
+          blockNetworkImage: isTv,
           mediaPlaybackRequiresUserGesture: true,
           upgradeKnownHostsToHTTPS: false,
           mixedContentMode: MixedContentMode.MIXED_CONTENT_COMPATIBILITY_MODE,
@@ -35,11 +40,25 @@ class VideoWebviewImpl
           initEventController.add(true);
         },
         shouldInterceptRequest: (controller, request) async {
-          if (useLegacyParser || isVideoSourceLoaded) return null;
+          if (!_active || isVideoSourceLoaded) {
+            return null;
+          }
+          if (isTv && request.url.path.endsWith('.js')) {
+            final script = await _tvScript.intercept(request);
+            if (script != null) {
+              KazumiLogger().i('TV WebView: applied compatibility for ${request.url.host}');
+              return script;
+            }
+          }
+          if (useLegacyParser || !_active || isVideoSourceLoaded) {
+            return null;
+          }
           final url = request.url.toString();
           final lower = url.toLowerCase();
           if (_isAdUrl(lower)) return null;
           if (_isM3U8Url(lower) ||
+              (isTv && request.method == 'GET' &&
+                  request.url.path.toLowerCase().endsWith('.mp4')) ||
               _isRangeVideoRequest(lower, request.headers)) {
             logEventController.add('Native intercepted video URL: $url');
             isIframeLoaded = true;
@@ -52,13 +71,19 @@ class VideoWebviewImpl
         },
         onLoadStart: (controller, url) async {
           logEventController.add('started loading: $url');
-          if (url.toString() != 'about:blank') {
+          if (_active && url.toString() != 'about:blank') {
+            if (isTv && !useLegacyParser && TvLegacyScript.isAgePage(url)) {
+              await controller.evaluateJavascript(source: TvLegacyScript.receiver);
+            }
             await _onLoadStart();
           }
         },
         onLoadStop: (controller, url) async {
           logEventController.add('loading completed: $url');
-          if (url.toString() != 'about:blank') {
+          if (_active && url.toString() != 'about:blank') {
+            if (isTv && !useLegacyParser && TvLegacyScript.isAgePage(url)) {
+              await controller.evaluateJavascript(source: TvLegacyScript.receiver);
+            }
             await _onLoadStop();
           }
         },
@@ -67,6 +92,9 @@ class VideoWebviewImpl
               'Console [${consoleMessage.messageLevel}]: ${consoleMessage.message}');
         },
         onReceivedError: (controller, request, error) {
+          if (isTv && _active && request.isForMainFrame == true) {
+            KazumiLogger().w('TV WebView: page error ${error.type}');
+          }
           logEventController
               .add('Error: ${error.description} - ${request.url}');
         },
@@ -88,6 +116,7 @@ class VideoWebviewImpl
     this.useLegacyParser = useLegacyParser;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
+    _active = true;
     videoLoadingEventController.add(true);
 
     await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
@@ -105,11 +134,15 @@ class VideoWebviewImpl
           logEventController.add(message);
         });
 
-    if (useLegacyParser) {
+    if (useLegacyParser || isTv) {
       logEventController.add('Adding JSBridgeDebug handler');
       webviewController?.addJavaScriptHandler(
           handlerName: 'JSBridgeDebug',
           callback: (args) {
+            if (!_active || !this.useLegacyParser || isVideoSourceLoaded ||
+                args.isEmpty) {
+              return;
+            }
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             logEventController.add(
@@ -134,11 +167,15 @@ class VideoWebviewImpl
               }
             }
           });
-    } else {
+    }
+    if (!useLegacyParser || isTv) {
       logEventController.add('Adding VideoBridgeDebug handler');
       webviewController?.addJavaScriptHandler(
           handlerName: 'VideoBridgeDebug',
           callback: (args) {
+            if (!_active || this.useLegacyParser || args.isEmpty) {
+              return;
+            }
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             if (message.contains('http') && !isVideoSourceLoaded) {
@@ -198,7 +235,7 @@ class VideoWebviewImpl
                         window.flutter_inappwebview.callHandler('LogBridge', 'M3U8 source found: ' + args[1]);
                         window.flutter_inappwebview.callHandler('VideoBridgeDebug', args[1], args[0], content);
                     };
-                } catch {}
+                } catch (e) {}
             });
             return _open.apply(this, args);
         };
@@ -231,7 +268,7 @@ class VideoWebviewImpl
                     window.flutter_inappwebview.callHandler('LogBridge', 'M3U8 source found in iframe: ' + args[1]);
                     window.flutter_inappwebview.callHandler('VideoBridgeDebug', args[1], args[0], content);
                   };
-                } catch {}
+                } catch (e) {}
               });
               return iframe_open.apply(this, args);
             }
@@ -386,7 +423,9 @@ class VideoWebviewImpl
       """);
     }
 
-    _startVideoParserTimer();
+    if (_active && !isVideoSourceLoaded) {
+      _startVideoParserTimer();
+    }
   }
 
   void _startVideoParserTimer() {
@@ -448,6 +487,8 @@ class VideoWebviewImpl
 
   @override
   Future<void> unloadPage() async {
+    _active = false;
+    _tvScript.cancel();
     videoParserTimer?.cancel();
     videoParserTimer = null;
     await webviewController?.loadUrl(
@@ -456,6 +497,8 @@ class VideoWebviewImpl
 
   @override
   Future<void> dispose() async {
+    _active = false;
+    _tvScript.cancel();
     videoParserTimer?.cancel();
     videoParserTimer = null;
     await headlessWebView?.dispose();

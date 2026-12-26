@@ -21,6 +21,8 @@ import 'package:kazumi/utils/theme.dart';
 import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/bean/tv/tv_focus_frame.dart';
+import 'package:kazumi/bean/tv/tv_poster_scope.dart';
+import 'package:kazumi/services/network/image_acceleration.dart';
 
 class AppWidget extends StatefulWidget {
   const AppWidget({super.key});
@@ -32,6 +34,7 @@ class AppWidget extends StatefulWidget {
 class _AppWidgetState extends State<AppWidget>
     with TrayListener, WidgetsBindingObserver, WindowListener {
   final TrayManager trayManager = TrayManager.instance;
+  late final _posterChanges = GStorage.watchSettings([SettingsKeys.imageAcceleration]);
   bool _isHandlingWindowClose = false;
   bool _didApplyStoredThemeSettings = false;
   Brightness? _lastTitleBarBrightness;
@@ -290,7 +293,13 @@ class _AppWidgetState extends State<AppWidget>
         return MaterialApp.router(
           title: isTv ? "Kazumi TV" : "Kazumi",
           builder: isTv
-              ? (context, child) => TvFocusFrame(child: child!)
+              ? (context, child) => StreamBuilder<void>(
+                    stream: _posterChanges,
+                    builder: (_, snapshot) => TvPosterScope(
+                      mode: ImageAcceleration.current,
+                      child: TvFocusFrame(child: child!),
+                    ),
+                  )
               : null,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [

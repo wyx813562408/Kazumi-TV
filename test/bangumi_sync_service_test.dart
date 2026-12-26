@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/repositories/collect_crud_repository.dart';
+import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:kazumi/request/clients/bangumi_client.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/sync/bangumi_sync_service.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:logger/logger.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
@@ -81,6 +83,97 @@ void main() {
         adapter.requests.single.headers['Authorization'], 'Bearer saved-token');
     expect(GStorage.getSetting(SettingsKeys.bangumiSyncEnable), isTrue);
   });
+
+  group('TV public subject search', () {
+    const endpoint = 'https://api.bgm.tv/v0/search/subjects?limit=20&offset=20';
+
+    setUp(() async {
+      await GStorage.putSetting(SettingsKeys.enableBangumiProxy, true);
+      await GStorage.putSetting(SettingsKeys.bangumiAcceleration, '');
+    });
+
+    tearDown(() => GStorage.putSetting(SettingsKeys.bangumiAcceleration, ''));
+
+    test('mirror builds without credentials use ECH for public searches only', () async {
+      adapter.respond = (_) async => _json({'data': []});
+      final result = await BangumiApi.bangumiSearch('新番', offset: 20);
+      expect(result!.rawCount, 0);
+      final request = adapter.requests.single;
+      expect(request.uri.toString(), endpoint);
+      expect(request.extra['ech'], isTrue);
+      expect(request.data['keyword'], '新番');
+      expect(request.headers.containsKey('Authorization'), isFalse);
+      expect(request.headers.containsKey('X-Signature'), isFalse);
+      await BangumiClient.instance.get('https://next.bgm.tv/p1/calendar');
+      expect(adapter.requests.last.uri.host, 'api.kazumi.fyi');
+    });
+
+    for (final mode in ['mirror', 'direct']) {
+      test('$mode retries once on connection timeout without changing query or page', () async {
+        await GStorage.putSetting(SettingsKeys.bangumiAcceleration, mode);
+        adapter.respond = (request) async {
+          if (adapter.requests.length == 1) {
+            throw DioException(
+              requestOptions: request,
+              type: DioExceptionType.connectionTimeout,
+            );
+          }
+          return _json({
+            'data': [
+              {'id': 1, 'name': '无评分', 'images': null},
+              {'id': 2, 'name': '少量投票', 'rating': {'count': {'9': 3}}},
+            ],
+          });
+        };
+        final result = await BangumiApi.bangumiSearch('动画', tags: ['校园'], offset: 20);
+        expect(result!.items.map((item) => item.nameCn), ['无评分', '少量投票']);
+        expect(result.items.last.votesCount[8], 3);
+        expect(adapter.requests, hasLength(2));
+        final first = adapter.requests.first;
+        final second = adapter.requests.last;
+        expect(first.extra['ech'] == true, mode == 'mirror');
+        expect(second.extra['ech'] == true, mode == 'direct');
+        expect(second.data, first.data);
+        for (final request in adapter.requests) {
+          expect(request.method, 'POST');
+          expect(request.uri.toString(), endpoint);
+          expect(request.headers.containsKey('Authorization'), isFalse);
+          expect(request.headers.containsKey('X-Signature'), isFalse);
+          expect(request.connectTimeout, const Duration(seconds: 4));
+        }
+      });
+    }
+
+    test('no retries on rate limits, cancellation, or explicitly selected ECH', () async {
+      adapter.respond = (_) async => _json({}, status: 429);
+      expect(await BangumiApi.bangumiSearch('test'), isNull);
+      expect(adapter.requests, hasLength(1));
+      adapter.respond = (req) async => throw DioException.requestCancelled(
+          requestOptions: req, reason: 'cancel');
+      expect(await BangumiApi.bangumiSearch('test'), isNull);
+      expect(adapter.requests, hasLength(2));
+      await GStorage.putSetting(SettingsKeys.bangumiAcceleration, 'ech');
+      adapter.respond = (_) async => _json({}, status: 503);
+      expect(await BangumiApi.bangumiSearch('test'), isNull);
+      expect(adapter.requests, hasLength(3));
+    });
+
+    test('malformed rows are not reported as a successful empty query', () async {
+      adapter.respond = (_) async => _json({'data': [null, {}]});
+      expect(await BangumiApi.bangumiSearch('test'), isNull);
+      expect(adapter.requests, hasLength(1));
+    });
+
+    test('does not retry authenticated requests or unrelated POSTs', () async {
+      adapter.respond = (_) async => _json({}, status: 503);
+      await expectLater(BangumiClient.instance.post(endpoint, requiresAuth: true),
+          throwsA(isA<NetworkException>()));
+      expect(adapter.requests.single.headers['Authorization'], 'Bearer saved-token');
+      await expectLater(BangumiClient.instance.post('https://api.bgm.tv/v0/me/collections/1'),
+          throwsA(isA<NetworkException>()));
+      expect(adapter.requests, hasLength(2));
+    });
+  }, skip: !isTv);
 
   test('ECH image acceleration preserves Bangumi API mirror routing', () async {
     final previousMode = GStorage.getSetting<String>(

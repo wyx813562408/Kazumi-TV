@@ -43,7 +43,7 @@ class _NetworkMirrorSettingsState extends State<NetworkMirrorSettings> {
         title: '图片加速',
         description: '封面与头像',
         current: ImageAcceleration.current,
-        modes: ImageAcceleration.values,
+        modes: ImageAcceleration.options,
         setting: SettingsKeys.imageAcceleration,
       ),
     ],

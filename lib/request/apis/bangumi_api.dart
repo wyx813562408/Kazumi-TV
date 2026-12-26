@@ -16,6 +16,7 @@ import 'package:kazumi/modules/bangumi/bangumi_collection_type.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/utils/search_parser.dart';
 import 'package:kazumi/utils/async_rate_limiter.dart';
+import 'package:kazumi/utils/tv.dart';
 
 class BangumiSearchPage {
   const BangumiSearchPage({
@@ -306,6 +307,27 @@ class BangumiApi {
     };
   }
 
+  // Newly announced shows can have a title but no votes or cover yet.
+  static BangumiItem _tvSearchItem(Map<String, dynamic> json) {
+    final rating = json['rating'];
+    final images = json['images'];
+    final counts = rating is Map ? rating['count'] : null;
+    return BangumiItem.fromJson({
+      ...json,
+      'rating': <String, dynamic>{
+        if (rating is Map<String, dynamic>) ...rating,
+        if (counts is Map)
+          'count': [for (int i = 1; i <= 10; i++) counts['$i'] ?? 0],
+      },
+      'images': <String, String>{
+        if (json['image'] is String) 'large': json['image'] as String,
+        if (images is Map)
+          for (final entry in images.entries)
+            if (entry.value is String) entry.key.toString(): entry.value as String,
+      },
+    });
+  }
+
   static Future<BangumiSearchPage?> bangumiSearch(String keyword,
       {List<String> tags = const [],
       int limit = 20,
@@ -338,7 +360,9 @@ class BangumiApi {
       for (dynamic jsonItem in jsonList) {
         if (jsonItem is Map<String, dynamic>) {
           try {
-            BangumiItem bangumiItem = BangumiItem.fromJson(jsonItem);
+            final bangumiItem = isTv
+                ? _tvSearchItem(jsonItem)
+                : BangumiItem.fromJson(jsonItem);
             if (bangumiItem.nameCn != '') {
               bangumiList.add(bangumiItem);
             }
@@ -347,6 +371,9 @@ class BangumiApi {
                 .e('Network: resolve search results failed', error: e);
           }
         }
+      }
+      if (isTv && jsonList.isNotEmpty && bangumiList.isEmpty) {
+        throw const FormatException('No readable subjects in search response');
       }
       return BangumiSearchPage(
         items: bangumiList,

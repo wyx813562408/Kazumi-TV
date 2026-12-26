@@ -7,11 +7,14 @@ import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 
 String tvCover(BangumiItem item, {bool large = false}) {
   final order = large
-      ? const ['large', 'common', 'medium', 'small']
-      : const ['common', 'large', 'medium', 'small'];
+      ? const ['large', 'common', 'medium', 'small', 'grid']
+      : const ['common', 'large', 'medium', 'small', 'grid'];
   for (final key in order) {
-    final url = item.images[key];
-    if (url != null && url.isNotEmpty) return url;
+    final url = item.images[key]?.trim();
+    if (url == null || url.isEmpty) continue;
+    final uri = Uri.tryParse(url.startsWith('//') ? 'https:$url' : url);
+    if (uri == null || uri.host.isEmpty) continue;
+    if (uri.scheme == 'https' || uri.scheme == 'http') return uri.toString();
   }
   return '';
 }

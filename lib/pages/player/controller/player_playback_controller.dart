@@ -23,6 +23,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/media.dart';
+import 'package:kazumi/utils/tv.dart';
 import 'package:kazumi/services/platform/platform_environment_service.dart';
 
 part 'player_playback_controller.g.dart';
@@ -75,6 +76,7 @@ abstract class _PlayerPlaybackController with Store {
 
   _OwnedPlayer? _ownedPlayer;
   Player? get mediaPlayer => _ownedPlayer?.player;
+  bool tvOpenFailed = false;
   VideoController? videoController;
 
   final StreamController<Duration> _positions =
@@ -144,6 +146,7 @@ abstract class _PlayerPlaybackController with Store {
 
   @action
   void resetForInit() {
+    tvOpenFailed = false;
     playing = false;
     loading = true;
     isBuffering = true;
@@ -443,7 +446,15 @@ abstract class _PlayerPlaybackController with Store {
             event,
             isBuffering: playerBuffering,
           );
-          if (actionableMessage != null) {
+          if (isTv) {
+            if (actionableMessage != null ||
+                (playerDuration == Duration.zero &&
+                    event.contains('Failed to open'))) {
+              tvOpenFailed = true;
+              KazumiLogger().w('TV player: media open failed');
+            }
+            return;
+          } else if (actionableMessage != null) {
             KazumiDialog.showToast(
                 message: actionableMessage, showActionButton: true);
           } else if (showPlayerError) {

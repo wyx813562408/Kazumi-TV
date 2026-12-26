@@ -421,12 +421,12 @@ class _TvShelfState extends State<TvShelf> {
             index == _top * columns ||
             day != widget.dayLabels[widget.items[index - 1].id]);
     final title = item.nameCn.isEmpty ? item.name : item.nameCn;
-    final src = tvCover(item);
+    // Offscreen focus targets must not compete with visible image requests.
+    final row = index ~/ columns;
+    final visible = row >= _top && row < _top + rows;
     // Set this on the node itself: an ancestor's traversal exclusion can
     // otherwise stick to the InkWell after its row comes back on screen.
-    final focus = _node(index)
-      ..skipTraversal =
-          index ~/ columns < _top || index ~/ columns >= _top + rows;
+    final focus = _node(index)..skipTraversal = !visible;
     return ListenableBuilder(
       listenable: focus,
       builder: (_, cover) => Column(
@@ -478,17 +478,18 @@ class _TvShelfState extends State<TvShelf> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  LayoutBuilder(
-                    builder: (_, size) => NetworkImgLayer(
-                      src: src,
-                      width: size.maxWidth,
-                      height: size.maxHeight,
-                      alignment: const Alignment(0, -.38),
-                      borderRadius: BorderRadius.zero,
-                      filterQuality: FilterQuality.low,
-                      origAspectRatio: .7,
+                  if (visible)
+                    LayoutBuilder(
+                      builder: (_, size) => NetworkImgLayer(
+                        src: tvCover(item),
+                        width: size.maxWidth,
+                        height: size.maxHeight,
+                        alignment: const Alignment(0, -.38),
+                        borderRadius: BorderRadius.zero,
+                        filterQuality: FilterQuality.low,
+                        origAspectRatio: .7,
+                      ),
                     ),
-                  ),
                   if (startsDay)
                     Positioned(
                       left: 0,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kazumi/bean/card/network_img_layer.dart';
 import 'package:kazumi/bean/tv/tv_focus_frame.dart';
 import 'package:kazumi/bean/tv/tv_shelf.dart';
 import 'package:kazumi/bean/tv/tv_spotlight.dart';
@@ -20,6 +21,26 @@ List<BangumiItem> _shows(int length) => List.generate(
 );
 
 void main() {
+  test('TV covers use usable URLs and fall back to smaller sizes', () {
+    final item = _shows(1).single;
+    item.images = {
+      'large': ' https://example.org/large.jpg ',
+      'common': ' //example.org/common.jpg ',
+      'medium': '  ',
+      'small': 'https://example.org/small.jpg',
+      'grid': 'https://example.org/grid.jpg',
+    };
+    expect(tvCover(item), 'https://example.org/common.jpg');
+    expect(tvCover(item, large: true), 'https://example.org/large.jpg');
+    item.images['common'] = '';
+    item.images['large'] = 'not a URL';
+    expect(tvCover(item), 'https://example.org/small.jpg');
+    item.images.remove('small');
+    expect(tvCover(item, large: true), 'https://example.org/grid.jpg');
+    item.images.remove('grid');
+    expect(tvCover(item), isEmpty);
+  });
+
   testWidgets('TV empty shelf action returns to the active filter', (
     tester,
   ) async {
@@ -107,6 +128,14 @@ void main() {
       await tester.pumpAndSettle();
       int selected() =>
           tester.widget<TvSpotlight>(find.byType(TvSpotlight)).item.id;
+
+      // Keep extra rows mounted for focus without starting their image loads.
+      void checkPosters() {
+        final images = find.byType(NetworkImgLayer, skipOffstage: false);
+        expect(images, findsNWidgets(16));
+        expect(images.hitTestable(), findsNWidgets(16));
+      }
+
       Future<void> press(LogicalKeyboardKey key) async {
         await tester.sendKeyEvent(key);
         await tester.pumpAndSettle();
@@ -118,12 +147,15 @@ void main() {
       const down = LogicalKeyboardKey.arrowDown;
       const right = LogicalKeyboardKey.arrowRight;
       const left = LogicalKeyboardKey.arrowLeft;
+      checkPosters();
       await press(down);
       await press(right);
       await press(LogicalKeyboardKey.pageDown);
       expect(selected(), 18);
+      checkPosters();
       await press(LogicalKeyboardKey.channelUp);
       expect(selected(), 2);
+      checkPosters();
       await press(down);
       await press(left);
       await press(left);

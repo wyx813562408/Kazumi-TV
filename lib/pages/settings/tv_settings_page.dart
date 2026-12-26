@@ -199,7 +199,7 @@ class _TvSettingsPageState extends State<TvSettingsPage> {
                     '海报线路',
                     SettingsKeys.imageAcceleration,
                     ImageAcceleration.current,
-                    ImageAcceleration.values,
+                    ImageAcceleration.options,
                   ),
                   _network(
                     '规则仓库',

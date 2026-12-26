@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
+import 'package:kazumi/bean/tv/tv_spotlight.dart';
 import 'package:kazumi/bean/tv/tv_style.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/my/watch_stats.dart';
@@ -182,7 +183,7 @@ class _ResumeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scale = TvStyle.scale(context);
     final position = entry.displayPosition;
-    final poster = entry.bangumiItem.images['large'] ?? '';
+    final poster = tvCover(entry.bangumiItem, large: true);
     final color = TvStyle.panel;
     final titleSize = (wide ? 30 : 20) * scale;
     final textScale = MediaQuery.textScalerOf(context);

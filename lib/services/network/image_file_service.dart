@@ -9,10 +9,13 @@ import 'package:kazumi/request/core/network_config.dart';
 import 'package:kazumi/services/network/bangumi_image_url_rewriter.dart';
 import 'package:kazumi/services/network/image_acceleration.dart';
 import 'package:kazumi/services/network/image_file_response.dart';
+import 'package:kazumi/services/network/tv_poster_loader.dart';
 import 'package:kazumi/utils/constants.dart' show bangumiHTTPHeader;
+import 'package:kazumi/utils/tv.dart';
 
 class ImageFileService extends FileService {
   final _clients = <http.Client>{};
+  final _posters = TvPosterLoader();
   bool _closed = false;
 
   void close() {
@@ -31,6 +34,9 @@ class ImageFileService extends FileService {
     if (_closed) throw StateError('Image file service is closed');
     final mode = ImageAcceleration.current;
     var uri = Uri.parse(url);
+    if (isTv && TvPosterLoader.supports(uri)) {
+      return _posters.load(uri, mode, headers, _connect);
+    }
     final ech =
         mode == ImageAcceleration.ech &&
         BangumiImageUrlRewriter.isBangumiImage(uri);
@@ -41,26 +47,17 @@ class ImageFileService extends FileService {
     }
 
     final request = http.Request('GET', uri);
-    final Future<http.StreamedResponse> Function(http.BaseRequest) send;
-    final void Function() release;
+    final connection = _connect(uri, ech);
     if (ech) {
-      final lease = EchTransport.lease(uri);
-      send = lease.send;
-      release = lease.release;
       request.headers['user-agent'] = bangumiHTTPHeader['user-agent']!;
-    } else {
-      final client = IOClient(NetworkConfig.fromSettings().createHttpClient());
-      _clients.add(client);
-      send = client.send;
-      release = () => _release(client);
     }
     if (headers != null) request.headers.addAll(headers);
 
     final http.StreamedResponse response;
     try {
-      response = await send(request);
+      response = await connection.send(request);
     } catch (_) {
-      release();
+      connection.release();
       rethrow;
     }
     return createImageFileResponse(
@@ -72,8 +69,19 @@ class ImageFileService extends FileService {
                   HttpClientResponseCompressionState.decompressed
           ? null
           : response.contentLength,
-      onComplete: release,
+      onComplete: connection.release,
     );
+  }
+
+  ImageConnection _connect(Uri uri, bool ech) {
+    if (_closed) throw StateError('Image file service is closed');
+    if (ech) {
+      final lease = EchTransport.lease(uri);
+      return (send: lease.send, release: lease.release);
+    }
+    final client = IOClient(NetworkConfig.fromSettings().createHttpClient());
+    _clients.add(client);
+    return (send: client.send, release: () => _release(client));
   }
 
   void _release(http.Client client) {

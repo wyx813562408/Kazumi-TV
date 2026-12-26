@@ -14,7 +14,7 @@ class MirrorSettingsStep extends StatelessWidget {
     ),
     title: '让连接更顺畅',
     subtitle: isTv
-        ? '番剧信息与规则仓库使用镜像，海报直接加载。可按网络情况调整。'
+        ? '番剧信息与规则仓库使用镜像。海报默认直连，失败时自动尝试镜像和 ECH。'
         : '番剧信息、规则仓库与图片默认已开启加速，可按网络情况调整。',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

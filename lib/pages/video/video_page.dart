@@ -24,6 +24,7 @@ import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/tv_playback_style.dart';
 import 'package:kazumi/pages/video/episode_selection_panel.dart';
 import 'package:kazumi/pages/video/player_content_tabs.dart';
+import 'package:kazumi/pages/video/tv_playback_status.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/pages/video/video_page_layout.dart';
@@ -31,6 +32,8 @@ import 'package:kazumi/pages/video/video_side_panel.dart';
 import 'package:kazumi/pages/video/video_system_bars.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
+import 'package:kazumi/services/player/tv_source_fallback.dart';
+import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/utils/episode_url.dart';
@@ -64,6 +67,13 @@ class _VideoPageState extends State<VideoPage>
   bool _isExiting = false;
   HistoryController get historyController => widget.historyController;
   late bool playResume;
+  int _tvStartOffset = 0;
+  TvSourceFallback? _tvFallback;
+  Timer? _tvMonitor;
+  bool _tvSwitching = false;
+  bool _tvExhausted = false;
+  bool _tvPanelOpen = false;
+  int _tvAttempt = 0;
   bool showDebugLog = false;
   List<String> webviewLogLines = [];
   StreamSubscription<String>? _logSubscription;
@@ -214,6 +224,7 @@ class _VideoPageState extends State<VideoPage>
 
   @override
   void dispose() {
+    _stopTvFallback();
     clearExternalNavigationMark(_route);
     try {
       windowManager.removeListener(this);
@@ -260,6 +271,23 @@ class _VideoPageState extends State<VideoPage>
     if (!mounted || _isExiting) {
       return;
     }
+    if (isTv && widget.args is OnlineVideoPlaybackArgs) {
+      _stopTvFallback();
+      _tvStartOffset = offset;
+      _tvAttempt = 0;
+      _tvSwitching = _tvExhausted = false;
+      final args = widget.args as OnlineVideoPlaybackArgs;
+      final c = videoPageController;
+      _tvFallback = TvSourceFallback(
+        current: TvSourceOption(c.currentPlugin, c.title, c.src),
+        roads: c.roadList,
+        road: currentRoad,
+        episode: episode,
+        alternatives: args.tvAlternatives ?? (_) async => [],
+        confirmHistoryTitle: args.fromHistory,
+      );
+    }
+    final queue = _tvFallback;
     setState(() {
       webviewLogLines.clear();
       showDebugLog = false;
@@ -268,6 +296,83 @@ class _VideoPageState extends State<VideoPage>
         currentRoad: currentRoad,
         offset: offset,
         playerController: playerController);
+    if (queue != null) _checkTvAttempt(queue);
+  }
+
+  void _stopTvFallback() {
+    _tvMonitor?.cancel();
+    _tvFallback?.cancel();
+    _tvFallback = null;
+  }
+
+  bool _current(TvSourceFallback queue) =>
+      mounted && !_isExiting && identical(queue, _tvFallback);
+
+  void _checkTvAttempt(TvSourceFallback queue) {
+    if (!_current(queue)) return;
+    final playback = playerController.playback;
+    if (videoPageController.errorMessage != null ||
+        playback.mediaPlayer == null || playback.tvOpenFailed) {
+      unawaited(_nextTvSource(queue));
+      return;
+    }
+    final player = playback.mediaPlayer;
+    final watch = TvStallWatch();
+    _tvMonitor?.cancel();
+    _tvMonitor = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!_current(queue) || !identical(player, playback.mediaPlayer)) {
+        timer.cancel();
+        return;
+      }
+      final foreground = WidgetsBinding.instance.lifecycleState ==
+          AppLifecycleState.resumed;
+      final stalled = watch.tick(
+        position: playback.playerPosition,
+        buffer: playback.playerBuffer,
+        waiting: foreground && !_tvPanelOpen && playback.playerPlaying &&
+            playback.playerBuffering && !playback.playerCompleted &&
+            !playerController.seeking.hasActiveInteractiveSeek,
+      );
+      if (!foreground || _tvPanelOpen || playback.playerCompleted) return;
+      if (stalled || playback.tvOpenFailed) {
+        timer.cancel();
+        final position = playback.playerPosition.inSeconds;
+        if (position > 0) _tvStartOffset = position;
+        unawaited(_nextTvSource(queue));
+      }
+    });
+  }
+
+  Future<void> _nextTvSource(TvSourceFallback queue) async {
+    if (!_current(queue) || _tvSwitching) return;
+    setState(() => _tvSwitching = true);
+    final next = await queue.next();
+    if (!_current(queue)) return;
+    // Keep the user's current list and focus stable during manual selection.
+    while (_tvPanelOpen ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (!_current(queue)) return;
+    }
+    setState(() {
+      _tvSwitching = false;
+      _tvExhausted = next == null;
+      if (next != null) _tvAttempt++;
+    });
+    if (next == null) {
+      _stopTvFallback();
+      await playerController.stop();
+      return;
+    }
+    KazumiLogger().i('TV fallback: attempt $_tvAttempt, '
+        'source=${next.source.plugin.name}, road=${next.road + 1}, '
+        'episode=${next.episode}, offset=$_tvStartOffset');
+    await videoPageController.changeEpisode(next.episode,
+        currentRoad: next.road,
+        offset: _tvStartOffset,
+        fallback: next,
+        playerController: playerController);
+    _checkTvAttempt(queue);
   }
 
   void _revealCurrentEpisode() {
@@ -316,6 +421,7 @@ class _VideoPageState extends State<VideoPage>
     return PopScope(
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (didPop) {
+          _stopTvFallback();
           setState(() => _isExiting = true);
           playerController.beginShutdown();
         }
@@ -345,8 +451,14 @@ class _VideoPageState extends State<VideoPage>
                 key: _sidePanelKey,
                 fullscreen: videoPageController.isFullscreen,
                 disableAnimations: disableAnimations,
-                onOpened: _revealCurrentEpisode,
-                onClosed: keyboardFocus.requestFocus,
+                onOpened: () {
+                  _tvPanelOpen = true;
+                  _revealCurrentEpisode();
+                },
+                onClosed: () {
+                  _tvPanelOpen = false;
+                  keyboardFocus.requestFocus();
+                },
                 child: _buildTabBody(onClose: _closeSidePanel),
               ),
             ),
@@ -359,10 +471,9 @@ class _VideoPageState extends State<VideoPage>
   Widget _buildPlayerBody(VideoPlayerLayout layout) {
     final bool playerLoading = playerController.playback.loading;
     if (isTv) {
-      final failed = videoPageController.errorMessage != null ||
-          (!playerLoading && playerController.playback.mediaPlayer == null);
-      if (failed || videoPageController.loading || playerLoading) {
-        return _tvPlaybackStatus(failed);
+      final status = _tvStatus;
+      if (status != TvPlaybackStatus.playing) {
+        return _tvPlaybackStatus(status);
       }
     }
     return Stack(
@@ -500,8 +611,30 @@ class _VideoPageState extends State<VideoPage>
     );
   }
 
-  Widget _tvPlaybackStatus(bool failed) {
+  TvPlaybackStatus get _tvStatus => _tvExhausted
+      ? TvPlaybackStatus.exhausted
+      : _tvSwitching ? TvPlaybackStatus.resolving : TvPlaybackStatus.from(
+        error: videoPageController.errorMessage,
+        resolvingSource: videoPageController.loading,
+        playerLoading: playerController.playback.loading,
+        hasPlayer: playerController.playback.mediaPlayer != null,
+      );
+
+  Future<void> _retryTvEpisode() async {
+    // A second key event can arrive before the loading screen rebuilds.
+    if (!_tvStatus.canRetry && !_tvSwitching) return;
     final selection = videoPageController.selectedEpisode;
+    await changeEpisode(
+      selection.episode,
+      currentRoad: selection.road,
+      offset: _tvStartOffset,
+    );
+  }
+
+  Widget _tvPlaybackStatus(TvPlaybackStatus status) {
+    final selection = videoPageController.selectedEpisode;
+    final failed = status.canRetry;
+    final panel = videoPageController.roadList.length > 1 ? '选集或换线' : '选集';
     return ColoredBox(
       color: TvPlaybackStyle.surface,
       child: Center(
@@ -513,11 +646,7 @@ class _VideoPageState extends State<VideoPage>
               shortcuts: const {},
               actions: {
                 'episodes': _toggleSidePanel,
-                if (failed)
-                  'playorpause': () => changeEpisode(
-                        selection.episode,
-                        currentRoad: selection.road,
-                      ),
+                if (failed) 'playorpause': _retryTvEpisode,
               },
             ),
             if (failed)
@@ -526,11 +655,18 @@ class _VideoPageState extends State<VideoPage>
             else
               const CircularProgressIndicator(color: TvPlaybackStyle.accent),
             const SizedBox(height: 22),
-            Text(failed ? '本集暂时无法播放' : '正在载入第 ${selection.episode} 集',
+            Text(_tvSwitching ? '正在查找同一集的其他来源' :
+                status.title(selection.episode),
                 style: const TextStyle(color: TvPlaybackStyle.text,
                     fontSize: 24, fontWeight: FontWeight.w600)),
             const SizedBox(height: 12),
-            Text(failed ? '确定 重试　　↓ 选集或换线　　返回 退出' : '↓ 选集或换线　　返回 退出',
+            if (!videoPageController.isOfflineMode) ...[
+              Text('${_tvAttempt > 0 ? "自动切换 · " : ""}'
+                  '${videoPageController.currentPlugin.name} · 线路 ${selection.road + 1}',
+                  style: const TextStyle(color: TvPlaybackStyle.accent, fontSize: 18)),
+              const SizedBox(height: 12),
+            ],
+            Text('${failed ? '确定 重试　　' : ''}↓ $panel　　返回 退出',
                 style: const TextStyle(
                     color: TvPlaybackStyle.secondary, fontSize: 17)),
           ],
@@ -575,7 +711,10 @@ class _VideoPageState extends State<VideoPage>
           onEpisodeSelected: (episode, road) {
             if (episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {
-              if (isTv) _closeSidePanel();
+              if (isTv) {
+                _closeSidePanel();
+                unawaited(_retryTvEpisode());
+              }
               return;
             }
             _closeSidePanel();

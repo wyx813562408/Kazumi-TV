@@ -44,13 +44,18 @@ class _MyController extends Fake implements MyController {}
 class _SearchController extends SearchPageController {
   _SearchController() : super(CollectRepository(), SearchHistoryRepository());
 
+  final queries = <String>[];
+
   @override
   Future<void> searchBangumi(String input, {String type = 'add'}) async {
+    if (type != 'init') return;
+    queries.add(input);
     hasMoreSearchResults = false;
+    bangumiList.clear();
     bangumiList.add(
       BangumiItem.fromJson({
-        'id': 1,
-        'name': '第一条结果',
+        'id': queries.length,
+        'name': '$input（动画）',
         'rating': <String, dynamic>{},
         'images': <String, String>{},
       }),
@@ -154,7 +159,7 @@ void main() {
 
   test('a fresh TV install uses TV network, update and memory defaults', () {
     expect(RulesMirror.current, RulesMirror.gitcode);
-    expect(ImageAcceleration.current, ImageAcceleration.direct);
+    expect(ImageAcceleration.current, ImageAcceleration.automatic);
     expect(GStorage.getSetting(SettingsKeys.autoUpdate), isFalse);
     final cache = PlaybackCachePolicy(
       isLocalPlayback: () => true,
@@ -341,6 +346,33 @@ void main() {
     expect(controller.queries, ['测试']);
   }, skip: !isTv);
 
+  testWidgets('TV submits Chinese titles from the IME and search button', (
+    tester,
+  ) async {
+    final controller = _SearchController();
+    await tester.pumpWidget(
+      MaterialApp(home: SearchPage(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+    await _press(tester, LogicalKeyboardKey.arrowUp);
+    tester.testTextInput.enterText('  葬送的芙莉莲  ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(controller.queries, ['葬送的芙莉莲']);
+    expect(find.text('葬送的芙莉莲（动画）'), findsOneWidget);
+
+    await _press(tester, LogicalKeyboardKey.arrowUp);
+    tester.testTextInput.enterText('孤独摇滚');
+    await tester.pump();
+    Focus.of(tester.element(find.text('搜索'))).requestFocus();
+    await tester.pumpAndSettle();
+    await _press(tester, LogicalKeyboardKey.select);
+    expect(controller.queries, ['葬送的芙莉莲', '孤独摇滚']);
+    expect(find.text('葬送的芙莉莲（动画）'), findsNothing);
+    expect(find.text('孤独摇滚（动画）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !isTv);
+
   testWidgets('TV search moves focus from the keyboard to the first result', (
     tester,
   ) async {
@@ -355,10 +387,10 @@ void main() {
     tester.testTextInput.enterText('测试');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    expect(Focus.of(tester.element(find.text('第一条结果'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('测试（动画）'))).hasFocus, isTrue);
     await _press(tester, LogicalKeyboardKey.arrowUp);
     expect(tester.testTextInput.isVisible, isTrue);
     await _press(tester, LogicalKeyboardKey.arrowDown);
-    expect(Focus.of(tester.element(find.text('第一条结果'))).hasFocus, isTrue);
+    expect(Focus.of(tester.element(find.text('测试（动画）'))).hasFocus, isTrue);
   }, skip: !isTv);
 }
